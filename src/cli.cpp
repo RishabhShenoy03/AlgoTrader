@@ -1,4 +1,599 @@
-YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éí×Í÷Ñ:-jZ.¶›­–)Ş³R6–æ6ÇVFR$&6·FW7FW"æ‡ ¢6–æ6ÇVFR$F–Ç”ÆVFvW"æ‡ ¢6–æ6ÇVFR$7'D&6·FW7Bæ‡ ¢6–æ6ÇVFR$7'D6Æö6²æ‡ ¢6–æ6ÇVFR$F–Ç•6–væÂæ‡ ¢6–æ6ÇVFR$–&·$'&ö¶W"æ‡ ¢6–æ6ÇVFR%G&F–æt6ÆVæF"æ‡ ¢6–æ6ÇVFR$Ö÷f–ætfW&vU7G&FVw’æ‡ ¢6–æ6ÇVFR%G&F–ætæ‡ ¢6–æ6ÇVFRÆÆv÷&—F†Óà¢6–æ6ÇVFRÆ6ÖFƒà¢6–æ6ÇVFRÆ76–væÃà¢6–æ6ÇVFRÆf–ÆW7—7FVÓà¢6–æ6ÇVFRÆg7G&VÓà¢6–æ6ÇVFRÆ–öÖæ—à¢6–æ6ÇVFRÆ–÷7G&VÓà¢6–æ6ÇVFRÆÖVÖ÷'“à¢6–æ6ÇVFRÇ6WCà¢6–æ6ÇVFRÇ77G&VÓà¢6–æ6ÇVFRÇF‡&VCà§W6–æræÖW76RÆvó°¦æÖW76R°§föÆF–ÆR7FC£§6–uöFöÖ–5÷B–çFW''WFVBÒ°§fö–B6–væÅö†æFÆW"†–çB’°¢–çFW''WFVBÒ°§Ğ¦6Æ727G&FVv–W2f–æÂ¢V&Æ–27G&FVw’°¢7FC£§fV7F÷#Ç7FC£§Væ—VU÷G#Å7G&FVw“ãâ6†–ÆG&Våó° ¢V&Æ–3 ¢fö–BFB‡7FC£§Væ—VU÷G#Å7G&FVw“â2’°¢6†–ÆG&VåòçW6…ö&6²‡7FC£¦Ö÷fR‡2’“°¢Ğ¢fö–B&W6WB‚’÷fW'&–FR°¢f÷"†WFòg2¢6†–ÆG&Våò¢2Óç&W6WB‚“°¢Ğ¢7FC£§fV7F÷#Ä÷&FW#âöåö&"†6öç7B&"f"Â6öç7B÷'FföÆ–òg’÷fW'&–FR°¢7FC£§fV7F÷#Ä÷&FW#â÷WC°¢f÷"†WFòg2¢6†–ÆG&Våò’°¢WFò÷&FW'2Ò2Óæöåö&"†"Â“°¢÷WBæ–ç6W'B†÷WBæVæB‚’Â÷&FW'2æ&Vv–â‚’Â÷&FW'2æVæB‚’“°¢Ğ¢&WGW&â÷WC°¢Ğ§Ó°¢òò&VBÖöæÇ’F–Ç’6–væÂ&W÷'BÂv—F‚â÷F–öæÂwV&FVBW"W†V7WF–öâà¢òòæ÷F†–ær—26VçBVæÆW72ÒÖW†V7WFRäBÒÖVæ&ÆRÖ÷&FW'2–W2&R&÷F‚7WÆ–VBæBF†P¢òò7–6ÆR—2Æ—fRÂ&V6öæ6–ÆVBÂVç&V6÷&FVBæB&÷fVB'’&—6´ÖævW"à§7G'V7BF–Ç”W†V7WF–öâ°¢&ööÂFW&Ö–æÇ·Ó°¢&ööÂf–ÆÆVG·Ó°¢F÷V&ÆRf–ÆÆVE÷VçF—G—·Ó°¢7FC£§7G&–ær7FGW7²'Væ¶æ÷vâ'Ó°§Ó° ¤F–Ç”W†V7WF–öâ7V&Ö—EöF–Ç•ö÷&FW"†6öç7B–&·$6öæf–rf6öæf–rÂ6öç7B–ç7G'VÖVçBf–ç7G'VÖVçBÀ¢6öç7B÷&FW"f÷&FW"Â–çB6V6öæG2ÂWfVçD¦÷W&æÂf¦÷W&æÂ’°¢F–Ç”W†V7WF–öâ&W7VÇC°¢–&·$'&ö¶W"'&ö¶W"†6öæf–r“°¢'&ö¶W"æFEö–ç7G'VÖVçB†–ç7G'VÖVçB“°¢WFò6æ6†÷BÒ7FC£¦Ö¶U÷6†&VCÄ'&ö¶W%6æ6†÷Câ‚“°¢'&ö¶W$6ÆÆ&6·26ÆÆ&6·3°¢6ÆÆ&6·2æöå÷6æ6†÷BÒ·6æ6†÷EÒ†6öç7B'&ö¶W%6æ6†÷Bg2’²§6æ6†÷BÒ3²Ó°¢6ÆÆ&6·2æöåö÷&FW"Ò²eÒ†6öç7B÷&FW%WFFRgWFFR’°¢&W7VÇBæf–ÆÆVE÷VçF—G’Ò7FC£¦Ö‚‡&W7VÇBæf–ÆÆVE÷VçF—G’ÂWFFRæf–ÆÆVE÷VçF—G’“°¢&W7VÇBçFW&Ö–æÂÒWFFRç7FGW2ÓÒ÷&FW%7FGW3£¤f–ÆÆVBÇÀ¢WFFRç7FGW2ÓÒ÷&FW%7FGW3£¤6æ6VÆÆVBÇÀ¢WFFRç7FGW2ÓÒ÷&FW%7FGW3£¥&V¦V7FVC°¢–b‡WFFRç7FGW2ÓÒ÷&FW%7FGW3£¤f–ÆÆVB¢&W7VÇBç7FGW2Ò&f–ÆÆVB#°¢VÇ6R–b‡WFFRç7FGW2ÓÒ÷&FW%7FGW3£¤6æ6VÆÆVB¢&W7VÇBç7FGW2Ò&6æ6VÆÆVB#°¢VÇ6R–b‡WFFRç7FGW2ÓÒ÷&FW%7FGW3£¥&V¦V7FVB¢&W7VÇBç7FGW2Ò'&V¦V7FVB#°¢VÇ6R–b‡WFFRç7FGW2ÓÒ÷&FW%7FGW3£¥'F–ÆÇ”f–ÆÆVB¢&W7VÇBç7FGW2Ò''F–ÆÇ’Öf–ÆÆVB#°¢¦÷W&æÂæVæB‡³Â""Â&÷&FW""ÂWFFRç&V6öçÒ“°¢Ó°¢6ÆÆ&6·2æöåöf–ÆÂÒ²eÒ†6öç7Bf–ÆÂff–ÆÂ’°¢&W7VÇBæf–ÆÆVBÒG'VS°¢¦÷W&æÂæVæB‡³Â""Â&W†V7WF–öâ"À¢f–ÆÂæW†V7WF–öåö–B²""²7FC£§Fõ÷7G&–ær†f–ÆÂçVçF—G’’²$"°¢7FC£§Fõ÷7G&–ær†f–ÆÂç&–6R—Ò“°¢Ó°¢6ÆÆ&6·2æöåöæ÷F–6RÒ²eÒ†6öç7B7FC£§7G&–ærfÖW76vR’°¢7FC£¦6÷WBÃÂ$”$µ"æ÷F–6S¢"ÃÂÖW76vRÃÂuÆâs°¢¦÷W&æÂæVæB‡³Â""Â&'&ö¶W%öæ÷F–6R"ÂÖW76vWÒ“°¢Ó°¢'&ö¶W"ç6WEö6ÆÆ&6·2†6ÆÆ&6·2“°¢'&ö¶W"æ6öææV7B‚“°¢G'’°¢'&ö¶W"ç&WVW7E÷6æ6†÷B‚“°¢–b‚6æ6†÷BÓæ6ö×ÆWFR¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‚'6æ6†÷BF–Bæ÷B6ö×ÆWFR&Vf÷&R7V&Ö—76–öâ"“°¢–b‚6æ6†÷BÓæ÷Våö÷&FW'2æV×G’‚’¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‚&÷Vâ÷&FW'2V&VB&Vf÷&R7V&Ö—76–öâ"“°¢6öç7BWFò†VÆBÒ6æ6†÷BÓç÷6—F–öç2æf–æB†–ç7G'VÖVçBçF–6¶W"“°¢6öç7BF÷V&ÆR6†&W2Ò†VÆBÓÒ6æ6†÷BÓç÷6—F–öç2æVæB‚’òã¢†VÆBÓç6V6öæC°¢¦÷W&æÂæVæB‡³Â""Â&–çFVçB"À¢7FC£§7G&–ær‡6–FUöæÖR†÷&FW"ç6–FR’’²""²7FC£§Fõ÷7G&–ær†÷&FW"çVçF—G’’°¢""²–ç7G'VÖVçBç7–Ö&öÂ²"B"°¢7FC£§Fõ÷7G&–ær†÷&FW"æÆ–Ö—E÷&–6RçfÇVUö÷"ƒ’’²"g&öÒ"°¢7FC£§Fõ÷7G&–ær‡6†&W2’²"6†&W2'Ò“°¢'&ö¶W"ç7V&Ö—B†÷&FW"“°¢6öç7BWFòFVFÆ–æRÒ7FC£¦6‡&öæó£§7FVG•ö6Æö6³£¦æ÷r‚’²7FC£¦6‡&öæó£§6V6öæG2‡6V6öæG2“°¢v†–ÆR‚&W7VÇBçFW&Ö–æÂbb–çFW''WFVBbb7FC£¦6‡&öæó£§7FVG•ö6Æö6³£¦æ÷r‚’ÂFVFÆ–æR¢'&ö¶W"çöÆÂ‚“°¢–b‚&W7VÇBçFW&Ö–æÂ’°¢'&ö¶W"æ6æ6VÂ†÷&FW"æ–B“°¢6öç7BWFò6æ6VÅöFVFÆ–æRÒ7FC£¦6‡&öæó£§7FVG•ö6Æö6³£¦æ÷r‚’²7FC£¦6‡&öæó£§6V6öæG2ƒ“°¢v†–ÆR‚&W7VÇBçFW&Ö–æÂbb7FC£¦6‡&öæó£§7FVG•ö6Æö6³£¦æ÷r‚’Â6æ6VÅöFVFÆ–æR¢'&ö¶W"çöÆÂ‚“°¢–b‚&W7VÇBçFW&Ö–æÂ¢&W7VÇBç7FGW2Ò'Væ6W'F–â#°¢Ğ¢'&ö¶W"æF—66öææV7B‚“°¢Ò6F6‚‚âââ’°¢'&ö¶W"æF—66öææV7B‚“°¢F‡&÷s°¢Ğ¢&WGW&â&W7VÇC°§Ğ ¦–çB'Våö6öçG&7EöÆöö·W†6öç7B7FC£§Væ÷&FW&VEöÖÇ7FC£§7G&–ærÂ7FC£§7G&–æsâf&w2’°¢WFòfÇVRÒ²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²Ò""’°¢WFò—BÒ&w2æf–æB†¶W’“°¢&WGW&â—BÓÒ&w2æVæB‚’òfÆÆ&6²¢—BÓç6V6öæC°¢Ó°¢6öç7BWFò7–Ö&öÂÒfÇVR‚"Ò×7–Ö&öÂ"“°¢–b‡7–Ö&öÂæV×G’‚’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&–&·"Ö6öçG&7BæVVG2Ò×7–Ö&öÂ"“°¢–&·$6öæf–r6öæf–w·fÇVR‚"ÒÖ†÷7B"Â##rããã"’À¢7FC£§7Fö’‡fÇVR‚"Ò×÷'B"Â#C""’’À¢7FC£§7Fö’‡fÇVR‚"ÒÖ6Æ–VçBÖ–B"Â#r"’’À¢fÇVR‚"ÒÖ66÷VçB"’À¢G'VRÀ¢fÇVR‚"ÒÖ7W'&Væ7’"Â%U4B"’À¢7FC£§7Fö’‡fÇVR‚"Ò×F–ÖV÷WB"Â#R"’’À¢3Ó°¢–&·$'&ö¶W"–&·"†6öæf–r“°¢–&·"æ6öææV7B‚“°¢7FC£§fV7F÷#Ä6öçG&7D–æfóâf÷VæC°¢G'’°¢f÷VæBÒ–&·"ç&W6öÇfUö6öçG&7G2‡7–Ö&öÂÂfÇVR‚"Ò×6V2×G—R"Â$eUB"’ÂfÇVR‚"ÒÖW†6†ævR"Â%4Ô%B"’À¢fÇVR‚"ÒÖW‡—'’"Â""’ÂfÇVR‚"ÒÖ7W'&Væ7’"Â%U4B"’“°¢–&·"æF—66öææV7B‚“°¢Ò6F6‚‚âââ’°¢–&·"æF—66öææV7B‚“°¢F‡&÷s°¢Ğ¢f÷"†6öç7BWFòf2¢f÷VæB¢7FC£¦6÷WBÃÂ2æ6öåö–BÃÂ""ÃÂ2ç7–Ö&öÂÃÂ""ÃÂ2ç6V5÷G—RÃÂ""ÃÂ2æW†6†ævRÃÂ" ¢ÃÂ2æ7W'&Væ7’ÃÂ"W‡—'’"ÃÂ2æW‡—'’ÃÂ"×VÇF—Æ–W""ÃÂ2æ×VÇF—Æ–W ¢ÃÂ"Ö–åF–6²"ÃÂ2æÖ–å÷F–6²ÃÂ"6Æ72"ÃÂ2çG&F–æuö6Æ72ÃÂ"G¢ ¢ÃÂ2çF–ÖU÷¦öæRÃÂ""ÃÂ2æÆöæuöæÖRÃÂuÆâs°¢–b‚f÷VæBæV×G’‚’¢7FC£¦6÷WBÃÂ'G&F–æt†÷W'3¢"ÃÂf÷VæBæg&öçB‚’çG&F–æuö†÷W'2ÃÂuÆâs°¢7FC£¦6÷WBÃÂf÷VæBç6—¦R‚’ÃÂ"6öçG&7B‡2•Æâ#°¢&WGW&â°§Ğ ¦–çB'Våö7'Eö6Æö6²†6öç7B7FC£§Væ÷&FW&VEöÖÇ7FC£§7G&–ærÂ7FC£§7G&–æsâf&w2À¢6öç7B7FC£§fV7F÷#Ä–ç7G'VÖVçCâf–ç7G'VÖVçG2Â–çB&v2Â6†"¢¦&wb’°¢WFòfÇVRÒ²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²Ò""’°¢WFò—BÒ&w2æf–æB†¶W’“°¢&WGW&â—BÓÒ&w2æVæB‚’òfÆÆ&6²¢—BÓç6V6öæC°¢Ó°¢WFòçVÖ&W"Ò²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²’°¢6öç7BWFòFW‡BÒfÇVR†¶W’ÂfÆÆ&6²“°¢7FC£§6—¦U÷BW6VBÒ°¢6öç7BF÷V&ÆR'6VBÒ7FC£§7FöB‡FW‡BÂgW6VB“°¢–b‡W6VBÒFW‡Bç6—¦R‚’ÇÂ7FC£¦—6f–æ—FR‡'6VB’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&–çfÆ–BçVÖW&–2÷F–öâ"²¶W’“°¢&WGW&â'6VC°¢Ó°¢6öç7BWFòFF÷F‚ÒfÇVR‚"ÒÖFF"“°¢–b†FF÷F‚æV×G’‚’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&7'BÖ6Æö6²æVVG2ÒÖFFd”ÄR"“°¢–b†–ç7G'VÖVçG2ç6—¦R‚’Ò¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&7'BÖ6Æö6²'Vç2öæR–ç7G'VÖVçB"“° ¢7'D6Æö6´6öæf–r6öæf–s°¢6öç7BWFò'V6¶WG2ÒfÇVR‚"ÒÖ'V6¶WG2"Â#Ss£#CÃƒ£#C"“°¢7FC£§7G&–æw7G&VÒ'2†'V6¶WG2“°¢7FC£§7G&–ær—FVÓ°¢v†–ÆR‡7FC£¦vWFÆ–æR†'2Â—FVÒÂrÂr’’°¢6öç7BWFò6öÆöâÒ—FVÒæf–æB‚s¢r“°¢–b†6öÆöâÓÒ7FC£§7G&–æs£¦ç÷2¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚"ÒÖ'V6¶WG2W‡V7G27F'C¦Ö–çWFW2—'2"“°¢6öæf–ræ'V6¶WG2çW6…ö&6²‡·7FC£§7Fö’†—FVÒç7V'7G"ƒÂ6öÆöâ’’Â7FC£§7Fö’†—FVÒç7V'7G"†6öÆöâ²’—Ò“°¢Ğ¢6öç7BWFòf–ç7G'VÖVçBÒ–ç7G'VÖVçG2æg&öçB‚“°¢6öæf–ræ×VÇF—Æ–W"Ò–ç7G'VÖVçBæ×VÇF—Æ–W#°¢6öæf–rçF–6µ÷6—¦RÒ–ç7G'VÖVçBçF–6µ÷6—¦S°¢6öæf–rçVçF—G’ÒçVÖ&W"‚"Ò×VçF—G’"Â#"“°¢6öæf–ræfVRÒçVÖ&W"‚"ÒÖfVR"Â#"ãS"“°¢6öæf–rç6Æ—vUö'2Ò7FF–5ö67CÆ–çCâ†çVÖ&W"‚"Ò×6Æ—vRÖ'2"Â#""’“°¢6öæf–ræÖ…ö†öÆEö†÷W'2ÒçVÖ&W"‚"ÒÖÖ‚Ö†öÆBÖ†÷W'2"Â#‚"“°¢6öæf–ræ7WFöfeöFFRÒfÇVR‚"ÒÖ7WFöfb"“°¢–b†&w2æ6öçF–ç2‚"ÒÖÆöærÖöæÇ’"’¢6öæf–ræÆÆ÷u÷6†÷'G2ÒfÇ6S°¢–b†&w2æ6öçF–ç2‚"ÒÖ†öÆB×v—F†–â×6W76–öâ"’’°¢6öæf–ræ†öÆE÷v—F†–å÷6W76–öâÒG'VS°¢6öç7BWFòF‚ÒfÇVR‚"Ò×6W76–öâ×66†VGVÆR"“°¢7FC£¦–g7G&VÒ–â‡F‚“°¢7FC£§7G&–ærÆ–æS°¢–b‚7FC£¦vWFÆ–æR†–âÂÆ–æR’ÇÂÆ–æRÒ&FFRÇ7F'EöÖ–çWFRÆVæEöÖ–çWFR"¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚'6W76–öâ66†VGVÆRæVVG2FFRÇ7F'EöÖ–çWFRÆVæEöÖ–çWFR†VFW""“°¢v†–ÆR‡7FC£¦vWFÆ–æR†–âÂÆ–æR’’°¢7FC£§7G&–æw7G&VÒ&÷r†Æ–æR“°¢7FC£§7G&–ærFFRÂ7F'BÂVæBÂW‡G&°¢–b‚7FC£¦vWFÆ–æR‡&÷rÂFFRÂrÂr’ÇÂ7FC£¦vWFÆ–æR‡&÷rÂ7F'BÂrÂr’ÇÀ¢7FC£¦vWFÆ–æR‡&÷rÂVæBÂrÂr’ÇÂ7FC£¦vWFÆ–æR‡&÷rÂW‡G&ÂrÂr’ÇÂfÆ–E÷F–ÖW7F×†FFR’ÇÂFFRç6—¦R‚’Ò¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&–çfÆ–B6W76–öâ66†VGVÆR&÷r"“°¢7FC£§6—¦U÷BÒÂ"Ò°¢–çBf—'7BÒ7FC£§7Fö’‡7F'BÂf’ÂÆ7BÒ7FC£§7Fö’†VæBÂf"“°¢–b†Ò7F'Bç6—¦R‚’ÇÂ"ÒVæBç6—¦R‚’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&–çfÆ–B6W76–öâÖ–çWFR"“°¢6öæf–rç6W76–öå÷v–æF÷w2çW6…ö&6²‡¶FFRÂf—'7BÂÆ7GÒ“°¢Ğ¢Ğ ¢7FC£§fV7F÷#Ä&#â&'3°¢77dFFfVVBfVVB†FF÷F‚“°¢fVVBæ÷Vâ‚“°¢v†–ÆR†WFò"ÒfVVBææW‡B‚’¢–b†"ÓçF–6¶W"ÓÒ–ç7G'VÖVçBçF–6¶W"¢&'2çW6…ö&6²‚¦"“° ¢6öç7BWFò&W7VÇBÒ'Våö7'Eö6Æö6²†&'2Â6öæf–r“°¢–b‚&W7VÇBæö²¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‡&W7VÇBæW'&÷"“° ¢7FC£§7G&–ær6öÖÖæC°¢f÷"†–çBâÒ²âÂ&v3²²¶â¢6öÖÖæB³Ò†âò""¢""’²7FC£§7G&–ær†&we¶åÒ“°¢6öç7BWFò7F×öæ÷rÒWF5÷F–ÖW7F×‡7FF–5ö67CÇ7FC£¦–çCcE÷Câ‡7FC£§F–ÖR†çVÆÇG"’’“°¢6öç7BWFòF—&V7F÷'’ÒfÇVR‚"ÒÖ÷WGWB"Â'&W7VÇG2ö7'BÖ6Æö6²"’²"ò"°¢WF5öFFR‡7FF–5ö67CÇ7FC£¦–çCcE÷Câ‡7FC£§F–ÖR†çVÆÇG"’’’²%ò"²7F×öæ÷s°¢w&—FUö7'Eö6Æö6µ÷&W÷'B†F—&V7F÷'’Â&W7VÇBÂ6öæf–rÀ¢$55b"²FF÷F‚²"‚"²7FC£§Fõ÷7G&–ær†&'2ç6—¦R‚’’²"&'2“²6öÖÖæC¢"²6öÖÖæB“° ¢F÷V&ÆRw&÷72ÒÂæWBÒ°¢f÷"†6öç7BWFògB¢&W7VÇBçG&FW2’°¢w&÷72³ÒBæw&÷75÷&U÷6Æ—vS°¢æWB³ÒBææWC°¢Ğ¢7FC£¦6÷WBÃÂ$6Æö6²5%C¢"ÃÂ–ç7G'VÖVçBç7–Ö&öÂÃÂuÆâp¢ÃÂ"6æFÆW2"ÃÂ&W7VÇBæ6æFÆW2ç6—¦R‚’ÃÂ"‚"ÃÂ&W7VÇBæ–æ6ö×ÆWFUö6æFÆW0¢ÃÂ"–æ6ö×ÆWFR’Â—'2"ÃÂ&W7VÇBç—'5öW†Ö–æVBÃÂuÆâp¢ÃÂ"6WGW2"ÃÂ&W7VÇBç6WGW2ÃÂ"ÂG&FW2"ÃÂ&W7VÇBçG&FW2ç6—¦R‚¢ÃÂ"Âw&÷72‡&R×6Æ—’"ÃÂw&÷72ÃÂ"ÂæWB"ÃÂæWBÃÂ"ÂÖ‚FB ¢ÃÂã¢&W7VÇBæÖ…öG&vF÷vâÃÂ"UÆâ ¢ÃÂ"6¶—VC¢F÷V&ÆR×6–FVB"ÃÂ&W7VÇBç6¶—VEöF÷V&ÆU÷6–FVBÃÂ"Â6Æ÷6RÖ÷WG6–FR ¢ÃÂ&W7VÇBç6¶—VEö6Æ÷6Uö÷WG6–FRÃÂ"Â÷Vâ×÷6—F–öâ"ÃÂ&W7VÇBç6¶—VEö÷Vå÷÷6—F–öà¢ÃÂ"ÂÖ—76–ærÖVçG'’"ÃÂ&W7VÇBç6¶—VEöÖ—76–æuöVçG'•ö&"ÃÂ"Âv ¢ÃÂ&W7VÇBç6¶—VEövö&W–öæE÷F&vWBÃÂ"Â7WFöfb"ÃÂ&W7VÇBç6¶—VEö7WFöfbÃÂuÆâp¢ÃÂ"&W÷'B"ÃÂF—&V7F÷'’ÃÂ"÷&W÷'BæÖEÆâ#°¢&WGW&â°§Ğ ¦–çB'Våö7'Eö&6·FW7B†6öç7B7FC£§Væ÷&FW&VEöÖÇ7FC£§7G&–ærÂ7FC£§7G&–æsâf&w2À¢6öç7B7FC£§fV7F÷#Ä–ç7G'VÖVçCâf–ç7G'VÖVçG2Â–çB&v2Â6†"¢¦&wb’°¢WFòfÇVRÒ²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²Ò""’°¢WFò—BÒ&w2æf–æB†¶W’“°¢&WGW&â—BÓÒ&w2æVæB‚’òfÆÆ&6²¢—BÓç6V6öæC°¢Ó°¢WFòçVÖ&W"Ò²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²’°¢6öç7BWFòFW‡BÒfÇVR†¶W’ÂfÆÆ&6²“°¢7FC£§6—¦U÷BW6VBÒ°¢6öç7BF÷V&ÆR'6VBÒ7FC£§7FöB‡FW‡BÂgW6VB“°¢–b‡W6VBÒFW‡Bç6—¦R‚’ÇÂ7FC£¦—6f–æ—FR‡'6VB’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&–çfÆ–BçVÖW&–2÷F–öâ"²¶W’“°¢&WGW&â'6VC°¢Ó°¢6öç7BWFòFF÷F‚ÒfÇVR‚"ÒÖFF"“°¢–b†FF÷F‚æV×G’‚’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&7'BÖ&6·FW7BæVVG2ÒÖFFd”ÄRv—F‚–çG&F’ô„Ä2&'2"“°¢–b†–ç7G'VÖVçG2ç6—¦R‚’Ò¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&7'BÖ&6·FW7B'Vç2öæR–ç7G'VÖVçBBF–ÖR"“° ¢7'D6öæf–r6öæf–s°¢6öæf–rç&ævUö&'2Ò7FF–5ö67CÇ7FC£§6—¦U÷Câ†çVÖ&W"‚"Ò×&ævRÖ&'2"Â#b"’“°¢6öæf–ræÖ…ö†öÆEö&'2Ò7FF–5ö67CÇ7FC£§6—¦U÷Câ†çVÖ&W"‚"ÒÖÖ‚Ö†öÆBÖ&'2"Â#3""’“°¢6öæf–rçVçF—G’ÒçVÖ&W"‚"Ò×VçF—G’"Â#"“°¢6öæf–ræfVRÒçVÖ&W"‚"ÒÖfVR"Â#ã"“°¢6öæf–rç6Æ—vUö'2Ò7FF–5ö67CÆ–çCâ†çVÖ&W"‚"Ò×6Æ—vRÖ'2"Â#R"’“°¢–b†&w2æ6öçF–ç2‚"ÒÖÆöærÖöæÇ’"’¢6öæf–ræÆÆ÷u÷6†÷'G2ÒfÇ6S° ¢7FC£§fV7F÷#Ä&#â&'3°¢77dFFfVVBfVVB†FF÷F‚“°¢fVVBæ÷Vâ‚“°¢v†–ÆR†WFò&"ÒfVVBææW‡B‚’¢–b†&"ÓçF–6¶W"ÓÒ–ç7G'VÖVçG2æg&öçB‚’çF–6¶W"¢&'2çW6…ö&6²‚¦&"“°¢–b†&'2æV×G’‚’¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‚&æò&'2f÷"F†R&WVW7FVBF–6¶W"–â"²FF÷F‚“° ¢6öç7BWFò&W7VÇBÒ'Våö7'Eö&6·FW7B†&'2Â6öæf–r“°¢–b‚&W7VÇBæö²¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‡&W7VÇBæW'&÷"“° ¢7FC£§7G&–ær6öÖÖæC°¢f÷"†–çBâÒ²âÂ&v3²²¶â¢6öÖÖæB³Ò†âò""¢""’²7FC£§7G&–ær†&we¶åÒ“°¢6öç7BWFò7F×ÒWF5÷F–ÖW7F×‡7FF–5ö67CÇ7FC£¦–çCcE÷Câ‡7FC£§F–ÖR†çVÆÇG"’’“°¢6öç7BWFòF—&V7F÷'’ÒfÇVR‚"ÒÖ÷WGWB"Â'&W7VÇG2ö7'B"’²"ò"²WF5öFFR€¢7FF–5ö67CÇ7FC£¦–çCcE÷Câ‡7FC£§F–ÖR†çVÆÇG"’’’²%ò"²7F×°¢6öç7BWFò&ævUöFW67&—F–öâĞ¢7FC£§Fõ÷7G&–ær†6öæf–rç&ævUö&'2’²'ƒVÒ6æFÆW2#°¢w&—FUö7'E÷&W÷'B†F—&V7F÷'’Â&W7VÇBÂ6öæf–rÀ¢$55b"²FF÷F‚²"‚"²7FC£§Fõ÷7G&–ær†&'2ç6—¦R‚’’²"&'2Â"°¢&'2æg&öçB‚’æFFR²"Fò"²&'2æ&6²‚’æFFR²"“²6öÖÖæC¢"²6öÖÖæBÀ¢&ævUöFW67&—F–öâ“° ¢–çBv–ç2Ò°¢f÷"†6öç7BWFògB¢&W7VÇBçG&FW2¢–b‡BçæÂâ¢²·v–ç3°¢7FC£¦6÷WBÃÂ$5%B&6·FW7C¢"ÃÂ–ç7G'VÖVçG2æg&öçB‚’ç7–Ö&öÂÃÂuÆâp¢ÃÂ"&'2"ÃÂ&'2ç6—¦R‚’ÃÂ"‚"ÃÂ&'2æg&öçB‚’æFFRÃÂ"Fò ¢ÃÂ&'2æ&6²‚’æFFRÃÂ"•Æâ ¢ÃÂ"6WGW2"ÃÂ&W7VÇBç6WGW2ÃÂ"ÂG&FW2"ÃÂ&W7VÇBçG&FW2ç6—¦R‚’ÃÂ"Âv–ç2 ¢ÃÂv–ç2ÃÂuÆâp¢ÃÂ"æWBdÂ"ÃÂ‡&W7VÇBæVæEöWV—G’Ò&W7VÇBç7F'EöWV—G’’ÃÂ"öâ ¢ÃÂ&W7VÇBç7F'EöWV—G’ÃÂ"FWÆ÷–VB‚"ÃÂã¢‡&W7VÇBæVæEöWV—G’Ò&W7VÇBç7F'EöWV—G’’ò&W7VÇBç7F'EöWV—G¢ÃÂ"R•Æâ ¢ÃÂ"Ö‚G&vF÷vâ"ÃÂã¢&W7VÇBæÖ…öG&vF÷vâÃÂ"UÆâ ¢ÃÂ"&W÷'B"ÃÂF—&V7F÷'’ÃÂ"÷&W÷'BæÖEÆâ#°¢&WGW&â°§Ğ ¦–çB'VåöF–Ç•÷6–væÂ†6öç7B7FC£§Væ÷&FW&VEöÖÇ7FC£§7G&–ærÂ7FC£§7G&–æsâf&w2À¢6öç7B7FC£§fV7F÷#Ä–ç7G'VÖVçCâf–ç7G'VÖVçG2Â–çB&v2Â6†"¢¦&wb’°¢WFòfÇVRÒ²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²Ò""’°¢WFò—BÒ&w2æf–æB†¶W’“°¢&WGW&â—BÓÒ&w2æVæB‚’òfÆÆ&6²¢—BÓç6V6öæC°¢Ó°¢WFòçVÖ&W"Ò²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²’°¢6öç7BWFòFW‡BÒfÇVR†¶W’ÂfÆÆ&6²“°¢7FC£§6—¦U÷BW6VBÒ°¢6öç7BF÷V&ÆR'6VBÒ7FC£§7FöB‡FW‡BÂgW6VB“°¢–b‡W6VBÒFW‡Bç6—¦R‚’ÇÂ7FC£¦—6f–æ—FR‡'6VB’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&–çfÆ–BçVÖW&–2÷F–öâ"²¶W’“°¢&WGW&â'6VC°¢Ó°¢WFòv†öÆRÒ²eÒ†6öç7B7FC£§7G&–ærf¶W’Â6öç7B7FC£§7G&–ærffÆÆ&6²’°¢6öç7BF÷V&ÆR'6VBÒçVÖ&W"†¶W’ÂfÆÆ&6²“°¢–b‡'6VBÂÇÂ'6VBâÇÂ7FC£¦fÆö÷"‡'6VB’Ò'6VB¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&–çfÆ–B–çFVvW"÷F–öâ"²¶W’“°¢&WGW&â7FF–5ö67CÆ–çCâ‡'6VB“°¢Ó° ¢–b†–ç7G'VÖVçG2ç6—¦R‚’Ò¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&F–Ç’×6–væÂ7W÷'G2W†7FÇ’öæR–ç7G'VÖVçB"“°¢6öç7BWFòf–ç7G'VÖVçBÒ–ç7G'VÖVçG2æg&öçB‚“°¢–b†–ç7G'VÖVçBæ76WEö6Æ72Ò76WD6Æ73£¥7Fö6²¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&F–Ç’×6–væÂ7W'&VçFÇ’7W÷'G2öæR7Fö6²ôUDb"“° ¢6öç7B&ööÂW†V7WFRÒ&w2æ6öçF–ç2‚"ÒÖW†V7WFR"“°¢6öç7B&ööÂ÷&FW'5öVæ&ÆVBÒfÇVR‚"ÒÖVæ&ÆRÖ÷&FW'2"’ÓÒ'–W2#°¢–b†&w2æ6öçF–ç2‚"ÒÖVæ&ÆRÖ÷&FW'2"’bbW†V7WFR¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB€¢&F–Ç’×6–væÂ—2&VBÖöæÇ’VæÆW72ÒÖW†V7WFR—2Ç6òv—fVã²&VgW6–ærâ÷&FW"fÆröâ ¢&—G2÷vâ"“°¢–b†W†V7WFRbb÷&FW'5öVæ&ÆVB¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚"ÒÖW†V7WFR&WV—&W2ÒÖVæ&ÆRÖ÷&FW'2–W2"“°¢6öç7B&ööÂV×÷VçF–Åö6Æ÷6RÒ&w2æ6öçF–ç2‚"Ò×v—B×VçF–ÂÖ6Æ÷6R"“° ¢6–væÅ&WVW7B&WVW7C°¢&WVW7Bçv–æF÷rÒ7FF–5ö67CÇ7FC£§6—¦U÷Câ‡v†öÆR‚"Ò×v–æF÷r"Â#"’“°¢&WVW7BçVçF—G’ÒçVÖ&W"‚"Ò×VçF—G’"Â#"“°¢&WVW7Bæ5ööbÒfÇVR‚"ÒÖ2Ööb"“°¢&WVW7BæÖ…÷7FÆUöF—2Òv†öÆR‚"ÒÖÖ‚×7FÆRÖF—2"Â#R"“°¢&WVW7Bææ÷u÷Væ—‚Ò7FF–5ö67CÇ7FC£¦–çCcE÷Câ‡7FC£§F–ÖR†çVÆÇG"’“°¢–b‚&WVW7Bæ5ööbæV×G’‚’bb‡&WVW7Bæ5ööbç6—¦R‚’ÒÇÂfÆ–E÷F–ÖW7F×‡&WVW7Bæ5ööb’’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚"ÒÖ2Ööb&WV—&W2•••’ÔÔÒÔDB"“° ¢7FC£§7G&–ær6öÖÖæC°¢f÷"†–çBâÒ²âÂ&v3²²¶â¢6öÖÖæB³Ò†âò""¢""’²7FC£§7G&–ær†&we¶åÒ“° ¢6öç7BWFò&'5÷F‚ÒfÇVR‚"ÒÖ&'2"“°¢6öç7BWFò66÷VçBÒfÇVR‚"ÒÖ66÷VçB"“°¢6öç7BWFò÷'BÒv†öÆR‚"Ò×÷'B"Â#"“°¢6öç7B&ööÂÆ—fRÒ66÷VçBæV×G’‚’ÇÂ÷'BÒ°¢–b†&'5÷F‚æV×G’‚’bbÆ—fR¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB€¢&F–Ç’×6–væÂæVVG2ÒÖ&'2d”ÄRf÷"öffÆ–æRW6R÷"Ò×÷'BòÒÖ66÷VçBf÷"Æ—fR ¢'&VBÖöæÇ’”$µ"6W76–öâ"“°¢–b†Æ—fRbb†66÷VçBç6—¦R‚’Â2ÇÂ66÷VçBç7F'G5÷v—F‚‚$ER"’ÇÂ÷'BÂ’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚&Æ—fRÖöFR&WV—&W2ÒÖ66÷VçBERâââæBfÆ–BÒ×÷'B"“°¢–b†W†V7WFRbb‚&'5÷F‚æV×G’‚’ÇÂÆ—fR’¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚"ÒÖW†V7WFRæVVG2Æ—fRW"6W76–öâÂæ÷BÒÖ&'2"“°¢6öç7B–çB&æEö'2Òv†öÆR‚"ÒÖÆ–Ö—BÖ&æBÖ'2"Â##R"“°¢–b†&æEö'2âS¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚"ÒÖÆ–Ö—BÖ&æBÖ'2×W7B&RâãS"“°¢6öç7BWFò÷WGWE÷&ö÷BÒfÇVR‚"ÒÖ÷WGWB"Â'&W7VÇG2öF–Ç’×6–væÂ"“°¢6öç7BWFòÆVFvW%÷F‚ÒfÇVR‚"ÒÖÆVFvW""Â÷WGWE÷&ö÷B²"öÆVFvW"æ77b"“° ¢–b‡V×÷VçF–Åö6Æ÷6R’°¢–b‚Æ—fR¢F‡&÷r7FC£¦–çfÆ–Eö&wVÖVçB‚"Ò×v—B×VçF–ÂÖ6Æ÷6RæVVG2Æ—fR6W76–öâ"“°¢–b‚—5÷W5öWV—G•÷G&F–æuöF’‡WF5öFFR‡&WVW7Bææ÷u÷Væ—‚’’’°¢7FC£¦6÷WBÃÂ$F–Ç’6–væÃ¢"ÃÂWF5öFFR‡&WVW7Bææ÷u÷Væ—‚¢ÃÂ"—2æ÷BU2WV—G’G&F–ærF“²æ÷F†–ærFòFòåÆâ#°¢&WGW&â°¢Ğ¢v†–ÆR‚–çFW''WFVB’°¢6öç7BWFòv—BĞ¢6V6öæG5÷VçF–Å÷6W76–öåö7WFöfb‡7FF–5ö67CÇ7FC£¦–çCcE÷Câ‡7FC£§F–ÖR†çVÆÇG"’’“°¢–b‡v—BÃÒ¢'&V³°¢7FC£¦6÷WBÃÂ%v—F–ær"ÃÂv—BÃÂ'2f÷"F†R6W76–öâ7WFöfbƒ##£UD2•Æâ#°¢7FC£§F†—5÷F‡&VC£§6ÆVWöf÷"‡7FC£¦6‡&öæó£§6V6öæG2‡7FC£¦Ö–ãÇ7FC£¦–çCcE÷Câ‡v—BÂ3’’“°¢Ğ¢&WVW7Bææ÷u÷Væ—‚Ò7FF–5ö67CÇ7FC£¦–çCcE÷Câ‡7FC£§F–ÖR†çVÆÇG"’“°¢Ğ ¢7FC£§fV7F÷#Ä&#â&'3°¢'&ö¶W%f–Wr'&ö¶W#°¢7FC£§7G&–ær6÷W&6S° ¢–b‚&'5÷F‚æV×G’‚’’°¢77dFFfVVBfVVB†&'5÷F‚“°¢fVVBæ÷Vâ‚“°¢v†–ÆR†WFò&"ÒfVVBææW‡B‚’¢–b†&"ÓçF–6¶W"ÓÒ–ç7G'VÖVçBçF–6¶W"¢&'2çW6…ö&6²‚¦&"“°¢6÷W&6RÒ$55b"²&'5÷F‚²"†öffÆ–æRÂæò'&ö¶W"6W76–öâ’#°¢'&ö¶W"æ6öæf—&ÖVBÒfÇ6S°¢'&ö¶W"æW'&÷"Ò&öffÆ–æRÖöFS¢æò'&ö¶W"6W76–öâv2÷VæVB‚ÒÖ&'27WÆ–VB’#°¢Ğ ¢–b†Æ—fR’°¢–&·$6öæf–r6öæf–w·fÇVR‚"ÒÖ†÷7B"Â##rããã"’À¢÷'BÀ¢v†öÆR‚"ÒÖ6Æ–VçBÖ–B"Â#r"’À¢66÷VçBÀ¢G'VRÂòòF†R&W÷'F–ær6W76–öâ—2Çv—2&VBÖöæÇ¢fÇVR‚"ÒÖ7W'&Væ7’"Â%U4B"’À¢v†öÆR‚"Ò×F–ÖV÷WB"Â#R"’À¢v†öÆR‚"Ò×7FÆR×6V6öæG2"Â#3"—Ó°¢–&·$'&ö¶W"–&·"†6öæf–r“°¢–&·"æFEö–ç7G'VÖVçB†–ç7G'VÖVçB“°¢WFò6æ6†÷BÒ7FC£¦Ö¶U÷6†&VCÄ'&ö¶W%6æ6†÷Câ‚“°¢'&ö¶W$6ÆÆ&6·26ÆÆ&6·3°¢6ÆÆ&6·2æöå÷6æ6†÷BÒ·6æ6†÷EÒ†6öç7B'&ö¶W%6æ6†÷Bg2’²§6æ6†÷BÒ3²Ó°¢6ÆÆ&6·2æöåöæ÷F–6RÒµÒ†6öç7B7FC£§7G&–ærfÖW76vR’°¢7FC£¦6÷WBÃÂ$”$µ"æ÷F–6S¢"ÃÂÖW76vRÃÂuÆâs°¢Ó°¢–&·"ç6WEö6ÆÆ&6·2†6ÆÆ&6·2“°¢–&·"æ6öææV7B‚“°¢G'’°¢7FC£§7G&–ær6æ6†÷EöW'&÷#°¢G'’°¢–&·"ç&WVW7E÷6æ6†÷B‚“°¢Ò6F6‚†6öç7B7FC£¦W†6WF–öâfR’°¢6æ6†÷EöW'&÷"ÒRçv†B‚“°¢Ğ¢–b‡6æ6†÷EöW'&÷"æV×G’‚’bb6æ6†÷BÓæ6ö×ÆWFR’°¢'&ö¶W"æ6öæf—&ÖVBÒG'VS°¢'&ö¶W"æ66÷VçBÒ6æ6†÷BÓæ66÷VçC°¢'&ö¶W"æ7W'&Væ7’Ò6æ6†÷BÓæ7W'&Væ7“°¢'&ö¶W"æ66‚Ò6æ6†÷BÓæ66ƒ°¢6öç7BWFò—BÒ6æ6†÷BÓç÷6—F–öç2æf–æB†–ç7G'VÖVçBçF–6¶W"“°¢'&ö¶W"ç6†&W2Ò—BÓÒ6æ6†÷BÓç÷6—F–öç2æVæB‚’òã¢—BÓç6V6öæC°¢f÷"†6öç7BWFòg7FFR¢6æ6†÷BÓæ÷Våö÷&FW'2¢–b‡7FFRæ÷&FW"çF–6¶W"ÓÒ–ç7G'VÖVçBçF–6¶W"¢'&ö¶W"æ÷Våö÷&FW'2çW6…ö&6²‡7FFR“°¢ÒVÇ6R°¢'&ö¶W"æ6öæf—&ÖVBÒfÇ6S°¢'&ö¶W"æW'&÷"Ò6æ6†÷EöW'&÷"æV×G’‚’ò'6æ6†÷BF–Bæ÷B6ö×ÆWFR"¢6æ6†÷EöW'&÷#°¢Ğ¢–b†&'5÷F‚æV×G’‚’’°¢–b‚'&ö¶W"æ6öæf—&ÖVB¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"€¢&6ææ÷B&VB†—7F÷&–6Â&'2gFW"â–æ6ö×ÆWFR6æ6†÷C¢"°¢'&ö¶W"æW'&÷"°¢#²&W'Vâv—F‚ÒÖ&'2d”ÄRFò&W÷'BF†R6–væÂv†–ÆRF†R'&ö¶W"7FFR—2 ¢'Væ¶æ÷vâ"“°¢&'2Ò–&·"æ†—7F÷&–6Åö&'2†–ç7G'VÖVçBçF–6¶W"ÂfÇVR‚"ÒÖGW&F–öâ"Â#"’"’Â#F’"À¢fÇVR‚"ÒÖVæB×F–ÖR"Â""’“°¢6÷W&6RÒ$”$µ"vFWv’"²fÇVR‚"ÒÖ†÷7B"Â##rããã"’²#¢"°¢7FC£§Fõ÷7G&–ær‡÷'B’²"Â6öçG&7B"²7FC£§Fõ÷7G&–ær†–ç7G'VÖVçBæ6öåö–B’°¢""²–ç7G'VÖVçBç7–Ö&öÂ²"ÂE$DU2Â&VwVÆ"†÷W'2ÂGW&F–öâ"°¢fÇVR‚"ÒÖGW&F–öâ"Â#"’"’²"Â&'2F’Â&WG&–WfVB"°¢WF5÷F–ÖW7F×‡&WVW7Bææ÷u÷Væ—‚“°¢Ğ¢–&·"æF—66öææV7B‚“°¢Ò6F6‚‚âââ’°¢–&·"æF—66öææV7B‚“°¢F‡&÷s°¢Ğ¢Ğ ¢6öç7BWFò6–væÂÒWfÇVFU÷6–væÂ†&'2Â&WVW7B“°¢6öç7BWFò&÷÷6ÂÒ&÷÷6Uö7F–öâ‡6–væÂÂ'&ö¶W"“° ¢7FC£§fV7F÷#Ä&#â&'5÷W6VC°¢–b‡6–væÂæö²’°¢7FC£§6—¦U÷BFV6—6–öåö–æFW‚Ò&'2ç6—¦R‚’Ò°¢f÷"‡7FC£§6—¦U÷B’Ò²’Â&'2ç6—¦R‚“²²¶’¢–b†&'5¶•ÒæFFRÓÒ6–væÂæFV6—6–öåöFFR¢FV6—6–öåö–æFW‚Ò“°¢6öç7BWFòf—'7BÒ7FF–5ö67CÇ7FC£§G&F–fe÷Câ†FV6—6–öåö–æFW‚Ò6–væÂçv–æF÷r“°¢&'5÷W6VBæ76–vâ†&'2æ&Vv–â‚’²f—'7BÀ¢&'2æ&Vv–â‚’²7FF–5ö67CÇ7FC£§G&F–fe÷Câ†FV6—6–öåö–æFW‚’²“°¢ÒVÇ6R–b‚&'2æV×G’‚’’°¢&'5÷W6VBæ76–vâ†&'2æVæB‚’ÒÂ&'2æVæB‚’“°¢Ğ ¢&W÷'D6öçFW‡B6öçFW‡G¶–ç7G'VÖVçBç7–Ö&öÂÂ–ç7G'VÖVçBæ7W'&Væ7’Â6÷W&6RÂ6öÖÖæBÂ&WVW7Bææ÷u÷Væ—‡Ó°¢6öç7BWFòf–ÆW2Òw&—FU÷6–væÅ÷&W÷'B†÷WGWE÷&ö÷BÂ6–væÂÂ'&ö¶W"Â&÷÷6ÂÂ6öçFW‡BÂ&'5÷W6VB“° ¢7FC£¦6÷WBÃÂ$F–Ç’6–væÃ¢"ÃÂ–ç7G'VÖVçBç7–Ö&öÂÃÂuÆâs°¢–b‡6–væÂæö²’°¢7FC£¦6÷WBÃÂ"FV6—6–öâ6W76–öâ"ÃÂ6–væÂæFV6—6–öåöFFRÃÂ"6Æ÷6R ¢ÃÂ6–væÂæFV6—6–öåö6Æ÷6RÃÂ""ÃÂ–ç7G'VÖVçBæ7W'&Væ7’ÃÂuÆâp¢ÃÂ"&–÷""ÃÂ6–væÂçv–æF÷rÃÂ"×6W76–öâfW&vR"ÃÂ6–væÂç&–÷%öfW&vP¢ÃÂ"‚"ÃÂ6–væÂçv–æF÷uöf—'7BÃÂ"Fò"ÃÂ6–væÂçv–æF÷uöÆ7BÃÂ"•Æâ ¢ÃÂ"6–væÂ"ÃÂ6–væÅ÷7FFUöæÖR‡6–væÂç7FFR’ÃÂuÆâs°¢ÒVÇ6R°¢7FC£¦6÷WBÃÂ"6–væÂVæf–Æ&ÆS¢"ÃÂ6–væÂæW'&÷"ÃÂuÆâs°¢Ğ¢–b†'&ö¶W"æ6öæf—&ÖVB¢7FC£¦6÷WBÃÂ"'&ö¶W""ÃÂ'&ö¶W"æ66÷VçBÃÂ"÷6—F–öâ"ÃÂ'&ö¶W"ç6†&W0¢ÃÂ"6†&R‡2’Â"ÃÂ'&ö¶W"æ÷Våö÷&FW'2ç6—¦R‚’ÃÂ"÷Vâ÷&FW"‡2’Â66‚ ¢ÃÂ'&ö¶W"æ66‚ÃÂ""ÃÂ'&ö¶W"æ7W'&Væ7’ÃÂuÆâs°¢VÇ6P¢7FC£¦6÷WBÃÂ"'&ö¶W"7FFRVæ¶æ÷vã¢"ÃÂ'&ö¶W"æW'&÷"ÃÂuÆâs°¢7FC£¦6÷WBÃÂ"7FGW2"ÃÂ&÷÷6Å÷7FGW5öæÖR‡&÷÷6Âç7FGW2’ÃÂ#¢ ¢ÃÂ‡6–væÂæö²ò&÷÷6Âç&V6öâ¢6–væÂæW'&÷"’ÃÂuÆâs°¢–b‡&÷÷6Âç7FGW2ÓÒ&÷÷6Å7FGW3£¤7F–öæ&ÆRbb&÷÷6Âç6–FR¢7FC£¦6÷WBÃÂ"&÷÷6VB"ÃÂ6–FUöæÖR‚§&÷÷6Âç6–FR’ÃÂ""ÃÂ&÷÷6ÂçVçF—G¢ÃÂ"6†&R‡2’(	BäõB5T$Ô•EDTEÆâ#°¢7FC£¦6÷WBÃÂ"&W÷'B"ÃÂf–ÆW2æÖ&¶F÷vâÃÂuÆâs° ¢òòf–ÆVBWfÇVF–öâ†2æòFV6—6–öâ6W76–öã²&V6÷&BF†RæWvW7B&"–ç7FVB6òF†P¢òò'Vâ—27F–ÆÂVF—F&ÆRÂæB6¶—F†RÆVFvW"VçF—&VÇ’–bF†W&R—2æò&"BÆÂà¢6öç7B7FC£§7G&–ærÆVFvW%÷6W76–öâĞ¢6–væÂæö²ò6–væÂæFV6—6–öåöFFR¢†&'2æV×G’‚’ò7FC£§7G&–ær‚’¢&'2æ&6²‚’æFFR“°¢ÆVFvW$VçG'’VçG'—·WF5÷F–ÖW7F×‡&WVW7Bææ÷u÷Væ—‚’À¢ÆVFvW%÷6W76–öâÀ¢–ç7G'VÖVçBç7–Ö&öÂÀ¢6–væÂæö²ò6–væÅ÷7FFUöæÖR‡6–væÂç7FFR’¢'Væf–Æ&ÆR"À¢6–væÂæö²bb6–væÂçF&vWE÷6†&W0¢ò7FC£§Fõ÷7G&–ær‡7FF–5ö67CÆ–çCâ‚§6–væÂçF&vWE÷6†&W2’¢¢7FC£§7G&–ær‚'&WF–â"’À¢'&ö¶W"æ6öæf—&ÖVBò7FC£§Fõ÷7G&–ær‡7FF–5ö67CÆ–çCâ†'&ö¶W"ç6†&W2’’¢'Væ¶æ÷vâ"À¢'&ö¶W"æ6öæf—&ÖVBò7FC£§Fõ÷7G&–ær†'&ö¶W"æ÷Våö÷&FW'2ç6—¦R‚’’¢'Væ¶æ÷vâ"À¢&÷÷6Å÷7FGW5öæÖR‡&÷÷6Âç7FGW2’À¢""À¢""À¢""À¢f–ÆW2æF—&V7F÷'—Ó° ¢–b‚W†V7WFR’°¢–b†ÆVFvW%÷6W76–öâæV×G’‚’’°¢7FC£¦6÷WBÃÂ"ÆVFvW"6¶—VC¢æò6W76–öâ÷"&"Fò&V6÷&EÆâ#°¢ÒVÇ6R°¢VæEöÆVFvW"†ÆVFvW%÷F‚ÂVçG'’“°¢7FC£¦6÷WBÃÂ"ÆVFvW""ÃÂÆVFvW%÷F‚ÃÂuÆâs°¢Ğ¢&WGW&â6–væÂæö²ò¢°¢Ğ ¢òòÒÒÒÒwV&FVBW"W†V7WF–öâÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒÒĞ¢6öç7BWFòÆâÒÆåöW†V7WF–öâ‡6–væÂÂ&÷÷6ÂÂ–ç7G'VÖVçBçF–6µ÷6—¦RÂ&æEö'2“°¢–b‡&÷÷6Âç7FGW2Ò&÷÷6Å7FGW3£¤7F–öæ&ÆRÇÂ&÷÷6Âç6–FR¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‚&æ÷F†–ærFòW†V7WFS¢"²&÷÷6Âç&V6öâ“°¢–b‚Æâæö²¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‚&æòW†V7WF–öâÆã¢"²ÆâæW'&÷"“°¢–b†ÆVFvW%ö†5÷6W76–öâ†ÆVFvW%÷F‚Â–ç7G'VÖVçBç7–Ö&öÂÂ6–væÂæFV6—6–öåöFFR’¢F‡&÷r7FC£§'VçF–ÖUöW'&÷"‚'6W76–öâ-÷ÒÚ$z{-®éÜj×r.limit_price = plan.limit_price;
+#include "Backtester.hpp"
+#include "DailyLedger.hpp"
+#include "CrtBacktest.hpp"
+#include "CrtClock.hpp"
+#include "DailySignal.hpp"
+#include "IbkrBroker.hpp"
+#include "TradingCalendar.hpp"
+#include "MovingAverageStrategy.hpp"
+#include "TradingApp.hpp"
+#include <algorithm>
+#include <cmath>
+#include <csignal>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <thread>
+using namespace algo;
+namespace {
+volatile std::sig_atomic_t interrupted = 0;
+void signal_handler(int) {
+    interrupted = 1;
+}
+class Strategies final : public Strategy {
+    std::vector<std::unique_ptr<Strategy>> children_;
+
+  public:
+    void add(std::unique_ptr<Strategy> s) {
+        children_.push_back(std::move(s));
+    }
+    void reset() override {
+        for (auto &s : children_)
+            s->reset();
+    }
+    std::vector<Order> on_bar(const Bar &b, const Portfolio &p) override {
+        std::vector<Order> out;
+        for (auto &s : children_) {
+            auto orders = s->on_bar(b, p);
+            out.insert(out.end(), orders.begin(), orders.end());
+        }
+        return out;
+    }
+};
+// Read-only daily signal report, with an optional guarded paper execution.
+// Nothing is sent unless --execute AND --enable-orders yes are both supplied and the
+// cycle is live, reconciled, unrecorded and approved by RiskManager.
+struct DailyExecution {
+    bool terminal{};
+    bool filled{};
+    double filled_quantity{};
+    std::string status{"unknown"};
+};
+
+DailyExecution submit_daily_order(const IbkrConfig &config, const Instrument &instrument,
+                                  const Order &order, int seconds, EventJournal &journal) {
+    DailyExecution result;
+    IbkrBroker broker(config);
+    broker.add_instrument(instrument);
+    auto snapshot = std::make_shared<BrokerSnapshot>();
+    BrokerCallbacks callbacks;
+    callbacks.on_snapshot = [snapshot](const BrokerSnapshot &s) { *snapshot = s; };
+    callbacks.on_order = [&](const OrderUpdate &update) {
+        result.filled_quantity = std::max(result.filled_quantity, update.filled_quantity);
+        result.terminal = update.status == OrderStatus::Filled ||
+                          update.status == OrderStatus::Cancelled ||
+                          update.status == OrderStatus::Rejected;
+        if (update.status == OrderStatus::Filled)
+            result.status = "filled";
+        else if (update.status == OrderStatus::Cancelled)
+            result.status = "cancelled";
+        else if (update.status == OrderStatus::Rejected)
+            result.status = "rejected";
+        else if (update.status == OrderStatus::PartiallyFilled)
+            result.status = "partially-filled";
+        journal.append({0, "", "order", update.reason});
+    };
+    callbacks.on_fill = [&](const Fill &fill) {
+        result.filled = true;
+        journal.append({0, "", "execution",
+                        fill.execution_id + " " + std::to_string(fill.quantity) + "@" +
+                            std::to_string(fill.price)});
+    };
+    callbacks.on_notice = [&](const std::string &message) {
+        std::cout << "IBKR notice: " << message << '\n';
+        journal.append({0, "", "broker_notice", message});
+    };
+    broker.set_callbacks(callbacks);
+    broker.connect();
+    try {
+        broker.request_snapshot();
+        if (!snapshot->complete)
+            throw std::runtime_error("snapshot did not complete before submission");
+        if (!snapshot->open_orders.empty())
+            throw std::runtime_error("open orders appeared before submission");
+        const auto held = snapshot->positions.find(instrument.ticker);
+        const double shares = held == snapshot->positions.end() ? 0.0 : held->second;
+        journal.append({0, "", "intent",
+                        std::string(side_name(order.side)) + " " + std::to_string(order.quantity) +
+                            " " + instrument.symbol + " at " +
+                            std::to_string(order.limit_price.value_or(0)) + " from " +
+                            std::to_string(shares) + " shares"});
+        broker.submit(order);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+        while (!result.terminal && !interrupted && std::chrono::steady_clock::now() < deadline)
+            broker.poll();
+        if (!result.terminal) {
+            broker.cancel(order.id);
+            const auto cancel_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (!result.terminal && std::chrono::steady_clock::now() < cancel_deadline)
+                broker.poll();
+            if (!result.terminal)
+                result.status = "uncertain";
+        }
+        broker.disconnect();
+    } catch (...) {
+        broker.disconnect();
+        throw;
+    }
+    return result;
+}
+
+int run_contract_lookup(const std::unordered_map<std::string, std::string> &args) {
+    auto value = [&](const std::string &key, const std::string &fallback = "") {
+        auto it = args.find(key);
+        return it == args.end() ? fallback : it->second;
+    };
+    const auto symbol = value("--symbol");
+    if (symbol.empty())
+        throw std::invalid_argument("ibkr-contract needs --symbol");
+    IbkrConfig config{value("--host", "127.0.0.1"),
+                      std::stoi(value("--port", "4002")),
+                      std::stoi(value("--client-id", "17")),
+                      value("--account"),
+                      true,
+                      value("--currency", "USD"),
+                      std::stoi(value("--timeout", "15")),
+                      30};
+    IbkrBroker ibkr(config);
+    ibkr.connect();
+    std::vector<ContractInfo> found;
+    try {
+        found = ibkr.resolve_contracts(symbol, value("--sec-type", "FUT"), value("--exchange", "SMART"),
+                                       value("--expiry", ""), value("--currency", "USD"));
+        ibkr.disconnect();
+    } catch (...) {
+        ibkr.disconnect();
+        throw;
+    }
+    for (const auto &c : found)
+        std::cout << c.con_id << "  " << c.symbol << " " << c.sec_type << " " << c.exchange << " "
+                  << c.currency << "  expiry " << c.expiry << "  multiplier " << c.multiplier
+                  << "  minTick " << c.min_tick << "  class " << c.trading_class << "  tz "
+                  << c.time_zone << "  " << c.long_name << '\n';
+    if (!found.empty())
+        std::cout << "tradingHours: " << found.front().trading_hours << '\n';
+    std::cout << found.size() << " contract(s)\n";
+    return 0;
+}
+
+int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
+                  const std::vector<Instrument> &instruments, int argc, char **argv) {
+    auto value = [&](const std::string &key, const std::string &fallback = "") {
+        auto it = args.find(key);
+        return it == args.end() ? fallback : it->second;
+    };
+    auto number = [&](const std::string &key, const std::string &fallback) {
+        const auto text = value(key, fallback);
+        std::size_t used = 0;
+        const double parsed = std::stod(text, &used);
+        if (used != text.size() || !std::isfinite(parsed))
+            throw std::invalid_argument("invalid numeric option " + key);
+        return parsed;
+    };
+    const auto data_path = value("--data");
+    if (data_path.empty())
+        throw std::invalid_argument("crt-clock needs --data FILE");
+    if (instruments.size() != 1)
+        throw std::invalid_argument("crt-clock runs one instrument");
+
+    CrtClockConfig config;
+    const auto buckets = value("--buckets", "570:240,810:240");
+    std::stringstream bs(buckets);
+    std::string item;
+    while (std::getline(bs, item, ',')) {
+        const auto colon = item.find(':');
+        if (colon == std::string::npos)
+            throw std::invalid_argument("--buckets expects start:minutes pairs");
+        config.buckets.push_back({std::stoi(item.substr(0, colon)), std::stoi(item.substr(colon + 1))});
+    }
+    const auto &instrument = instruments.front();
+    config.multiplier = instrument.multiplier;
+    config.tick_size = instrument.tick_size;
+    config.quantity = number("--quantity", "1");
+    config.fee = number("--fee", "2.50");
+    config.slippage_bps = static_cast<int>(number("--slippage-bps", "2"));
+    config.max_hold_hours = number("--max-hold-hours", "8");
+    config.cutoff_date = value("--cutoff");
+    if (args.contains("--long-only"))
+        config.allow_shorts = false;
+    if (args.contains("--hold-within-session")) {
+        config.hold_within_session = true;
+        const auto path = value("--session-schedule");
+        std::ifstream in(path);
+        std::string line;
+        if (!std::getline(in, line) || line != "date,start_minute,end_minute")
+            throw std::invalid_argument("session schedule needs date,start_minute,end_minute header");
+        while (std::getline(in, line)) {
+            std::stringstream row(line);
+            std::string date, start, end, extra;
+            if (!std::getline(row, date, ',') || !std::getline(row, start, ',') ||
+                !std::getline(row, end, ',') || std::getline(row, extra, ',') || !valid_timestamp(date) || date.size() != 10)
+                throw std::invalid_argument("invalid session schedule row");
+            std::size_t a = 0, b = 0;
+            int first = std::stoi(start, &a), last = std::stoi(end, &b);
+            if (a != start.size() || b != end.size())
+                throw std::invalid_argument("invalid session minute");
+            config.session_windows.push_back({date, first, last});
+        }
+    }
+
+    std::vector<Bar> bars;
+    CsvDataFeed feed(data_path);
+    feed.open();
+    while (auto b = feed.next())
+        if (b->ticker == instrument.ticker)
+            bars.push_back(*b);
+
+    const auto result = run_crt_clock(bars, config);
+    if (!result.ok)
+        throw std::runtime_error(result.error);
+
+    std::string command;
+    for (int n = 0; n < argc; ++n)
+        command += (n ? " " : "") + std::string(argv[n]);
+    const auto stamp_now = utc_timestamp(static_cast<std::int64_t>(std::time(nullptr)));
+    const auto directory = value("--output", "results/crt-clock") + "/" +
+                           utc_date(static_cast<std::int64_t>(std::time(nullptr))) + "_" + stamp_now;
+    write_crt_clock_report(directory, result, config,
+                           "CSV " + data_path + " (" + std::to_string(bars.size()) + " bars); command: " + command);
+
+    double gross = 0, net = 0;
+    for (const auto &t : result.trades) {
+        gross += t.gross_pre_slippage;
+        net += t.net;
+    }
+    std::cout << "Clock CRT: " << instrument.symbol << '\n'
+              << "  candles " << result.candles.size() << " (" << result.incomplete_candles
+              << " incomplete), pairs " << result.pairs_examined << '\n'
+              << "  setups " << result.setups << ", trades " << result.trades.size()
+              << ", gross(pre-slip) " << gross << ", net " << net << ", max dd "
+              << 100.0 * result.max_drawdown << "%\n"
+              << "  skipped: double-sided " << result.skipped_double_sided << ", close-outside "
+              << result.skipped_close_outside << ", open-position " << result.skipped_open_position
+              << ", missing-entry " << result.skipped_missing_entry_bar << ", gap "
+              << result.skipped_gap_beyond_target << ", cutoff " << result.skipped_cutoff << '\n'
+              << "  report " << directory << "/report.md\n";
+    return 0;
+}
+
+int run_crt_backtest(const std::unordered_map<std::string, std::string> &args,
+                     const std::vector<Instrument> &instruments, int argc, char **argv) {
+    auto value = [&](const std::string &key, const std::string &fallback = "") {
+        auto it = args.find(key);
+        return it == args.end() ? fallback : it->second;
+    };
+    auto number = [&](const std::string &key, const std::string &fallback) {
+        const auto text = value(key, fallback);
+        std::size_t used = 0;
+        const double parsed = std::stod(text, &used);
+        if (used != text.size() || !std::isfinite(parsed))
+            throw std::invalid_argument("invalid numeric option " + key);
+        return parsed;
+    };
+    const auto data_path = value("--data");
+    if (data_path.empty())
+        throw std::invalid_argument("crt-backtest needs --data FILE with intraday OHLC bars");
+    if (instruments.size() != 1)
+        throw std::invalid_argument("crt-backtest runs one instrument at a time");
+
+    CrtConfig config;
+    config.range_bars = static_cast<std::size_t>(number("--range-bars", "16"));
+    config.max_hold_bars = static_cast<std::size_t>(number("--max-hold-bars", "32"));
+    config.quantity = number("--quantity", "100");
+    config.fee = number("--fee", "1.10");
+    config.slippage_bps = static_cast<int>(number("--slippage-bps", "5"));
+    if (args.contains("--long-only"))
+        config.allow_shorts = false;
+
+    std::vector<Bar> bars;
+    CsvDataFeed feed(data_path);
+    feed.open();
+    while (auto bar = feed.next())
+        if (bar->ticker == instruments.front().ticker)
+            bars.push_back(*bar);
+    if (bars.empty())
+        throw std::runtime_error("no bars for the requested ticker in " + data_path);
+
+    const auto result = run_crt_backtest(bars, config);
+    if (!result.ok)
+        throw std::runtime_error(result.error);
+
+    std::string command;
+    for (int n = 0; n < argc; ++n)
+        command += (n ? " " : "") + std::string(argv[n]);
+    const auto stamp = utc_timestamp(static_cast<std::int64_t>(std::time(nullptr)));
+    const auto directory = value("--output", "results/crt") + "/" + utc_date(
+                               static_cast<std::int64_t>(std::time(nullptr))) + "_" + stamp;
+    const auto range_description =
+        std::to_string(config.range_bars) + "x15m candles";
+    write_crt_report(directory, result, config,
+                     "CSV " + data_path + " (" + std::to_string(bars.size()) + " bars, " +
+                         bars.front().date + " to " + bars.back().date + "); command: " + command,
+                     range_description);
+
+    int wins = 0;
+    for (const auto &t : result.trades)
+        if (t.pnl > 0)
+            ++wins;
+    std::cout << "CRT backtest: " << instruments.front().symbol << '\n'
+              << "  bars " << bars.size() << " (" << bars.front().date << " to "
+              << bars.back().date << ")\n"
+              << "  setups " << result.setups << ", trades " << result.trades.size() << ", wins "
+              << wins << '\n'
+              << "  net P&L " << (result.end_equity - result.start_equity) << " on "
+              << result.start_equity << " deployed (" << 100.0 * (result.end_equity - result.start_equity) / result.start_equity
+              << "%)\n"
+              << "  max drawdown " << 100.0 * result.max_drawdown << "%\n"
+              << "  report " << directory << "/report.md\n";
+    return 0;
+}
+
+int run_daily_signal(const std::unordered_map<std::string, std::string> &args,
+                     const std::vector<Instrument> &instruments, int argc, char **argv) {
+    auto value = [&](const std::string &key, const std::string &fallback = "") {
+        auto it = args.find(key);
+        return it == args.end() ? fallback : it->second;
+    };
+    auto number = [&](const std::string &key, const std::string &fallback) {
+        const auto text = value(key, fallback);
+        std::size_t used = 0;
+        const double parsed = std::stod(text, &used);
+        if (used != text.size() || !std::isfinite(parsed))
+            throw std::invalid_argument("invalid numeric option " + key);
+        return parsed;
+    };
+    auto whole = [&](const std::string &key, const std::string &fallback) {
+        const double parsed = number(key, fallback);
+        if (parsed < 0 || parsed > 10000000 || std::floor(parsed) != parsed)
+            throw std::invalid_argument("invalid integer option " + key);
+        return static_cast<int>(parsed);
+    };
+
+    if (instruments.size() != 1)
+        throw std::invalid_argument("daily-signal supports exactly one instrument");
+    const auto &instrument = instruments.front();
+    if (instrument.asset_class != AssetClass::Stock)
+        throw std::invalid_argument("daily-signal currently supports one stock/ETF");
+
+    const bool execute = args.contains("--execute");
+    const bool orders_enabled = value("--enable-orders") == "yes";
+    if (args.contains("--enable-orders") && !execute)
+        throw std::invalid_argument(
+            "daily-signal is read-only unless --execute is also given; refusing an order flag on "
+            "its own");
+    if (execute && !orders_enabled)
+        throw std::invalid_argument("--execute requires --enable-orders yes");
+    const bool pump_until_close = args.contains("--wait-until-close");
+
+    SignalRequest request;
+    request.window = static_cast<std::size_t>(whole("--window", "100"));
+    request.quantity = number("--quantity", "1");
+    request.as_of = value("--as-of");
+    request.max_stale_days = whole("--max-stale-days", "5");
+    request.now_unix = static_cast<std::int64_t>(std::time(nullptr));
+    if (!request.as_of.empty() && (request.as_of.size() != 10 || !valid_timestamp(request.as_of)))
+        throw std::invalid_argument("--as-of requires YYYY-MM-DD");
+
+    std::string command;
+    for (int n = 0; n < argc; ++n)
+        command += (n ? " " : "") + std::string(argv[n]);
+
+    const auto bars_path = value("--bars");
+    const auto account = value("--account");
+    const auto port = whole("--port", "0");
+    const bool live = !account.empty() || port != 0;
+    if (bars_path.empty() && !live)
+        throw std::invalid_argument(
+            "daily-signal needs --bars FILE for offline use or --port/--account for a live "
+            "read-only IBKR session");
+    if (live && (account.size() < 3 || !account.starts_with("DU") || port < 1))
+        throw std::invalid_argument("live mode requires --account DU... and a valid --port");
+    if (execute && (!bars_path.empty() || !live))
+        throw std::invalid_argument("--execute needs a live paper session, not --bars");
+    const int band_bps = whole("--limit-band-bps", "25");
+    if (band_bps > 500)
+        throw std::invalid_argument("--limit-band-bps must be 0..500");
+    const auto output_root = value("--output", "results/daily-signal");
+    const auto ledger_path = value("--ledger", output_root + "/ledger.csv");
+
+    if (pump_until_close) {
+        if (!live)
+            throw std::invalid_argument("--wait-until-close needs a live session");
+        if (!is_us_equity_trading_day(utc_date(request.now_unix))) {
+            std::cout << "Daily signal: " << utc_date(request.now_unix)
+                      << " is not a US equity trading day; nothing to do.\n";
+            return 0;
+        }
+        while (!interrupted) {
+            const auto wait =
+                seconds_until_session_cutoff(static_cast<std::int64_t>(std::time(nullptr)));
+            if (wait <= 0)
+                break;
+            std::cout << "Waiting " << wait << "s for the session cutoff (22:00 UTC)\n";
+            std::this_thread::sleep_for(std::chrono::seconds(std::min<std::int64_t>(wait, 30)));
+        }
+        request.now_unix = static_cast<std::int64_t>(std::time(nullptr));
+    }
+
+    std::vector<Bar> bars;
+    BrokerView broker;
+    std::string source;
+
+    if (!bars_path.empty()) {
+        CsvDataFeed feed(bars_path);
+        feed.open();
+        while (auto bar = feed.next())
+            if (bar->ticker == instrument.ticker)
+                bars.push_back(*bar);
+        source = "CSV " + bars_path + " (offline, no broker session)";
+        broker.confirmed = false;
+        broker.error = "offline mode: no broker session was opened (--bars supplied)";
+    }
+
+    if (live) {
+        IbkrConfig config{value("--host", "127.0.0.1"),
+                          port,
+                          whole("--client-id", "17"),
+                          account,
+                          true, // the reporting session is always read-only
+                          value("--currency", "USD"),
+                          whole("--timeout", "15"),
+                          whole("--stale-seconds", "30")};
+        IbkrBroker ibkr(config);
+        ibkr.add_instrument(instrument);
+        auto snapshot = std::make_shared<BrokerSnapshot>();
+        BrokerCallbacks callbacks;
+        callbacks.on_snapshot = [snapshot](const BrokerSnapshot &s) { *snapshot = s; };
+        callbacks.on_notice = [](const std::string &message) {
+            std::cout << "IBKR notice: " << message << '\n';
+        };
+        ibkr.set_callbacks(callbacks);
+        ibkr.connect();
+        try {
+            std::string snapshot_error;
+            try {
+                ibkr.request_snapshot();
+            } catch (const std::exception &e) {
+                snapshot_error = e.what();
+            }
+            if (snapshot_error.empty() && snapshot->complete) {
+                broker.confirmed = true;
+                broker.account = snapshot->account;
+                broker.currency = snapshot->currency;
+                broker.cash = snapshot->cash;
+                const auto it = snapshot->positions.find(instrument.ticker);
+                broker.shares = it == snapshot->positions.end() ? 0.0 : it->second;
+                for (const auto &state : snapshot->open_orders)
+                    if (state.order.ticker == instrument.ticker)
+                        broker.open_orders.push_back(state);
+            } else {
+                broker.confirmed = false;
+                broker.error = snapshot_error.empty() ? "snapshot did not complete" : snapshot_error;
+            }
+            if (bars_path.empty()) {
+                if (!broker.confirmed)
+                    throw std::runtime_error(
+                        "cannot read historical bars after an incomplete snapshot: " +
+                        broker.error +
+                        "; rerun with --bars FILE to report the signal while the broker state is "
+                        "unknown");
+                bars = ibkr.historical_bars(instrument.ticker, value("--duration", "2 Y"), "1 day",
+                                            value("--end-time", ""));
+                source = "IBKR Gateway " + value("--host", "127.0.0.1") + ":" +
+                         std::to_string(port) + ", contract " + std::to_string(instrument.con_id) +
+                         " " + instrument.symbol + ", TRADES, regular hours, duration " +
+                         value("--duration", "2 Y") + ", bars 1 day, retrieved " +
+                         utc_timestamp(request.now_unix);
+            }
+            ibkr.disconnect();
+        } catch (...) {
+            ibkr.disconnect();
+            throw;
+        }
+    }
+
+    const auto signal = evaluate_signal(bars, request);
+    const auto proposal = propose_action(signal, broker);
+
+    std::vector<Bar> bars_used;
+    if (signal.ok) {
+        std::size_t decision_index = bars.size() - 1;
+        for (std::size_t i = 0; i < bars.size(); ++i)
+            if (bars[i].date == signal.decision_date)
+                decision_index = i;
+        const auto first = static_cast<std::ptrdiff_t>(decision_index - signal.window);
+        bars_used.assign(bars.begin() + first,
+                         bars.begin() + static_cast<std::ptrdiff_t>(decision_index) + 1);
+    } else if (!bars.empty()) {
+        bars_used.assign(bars.end() - 1, bars.end());
+    }
+
+    ReportContext context{instrument.symbol, instrument.currency, source, command, request.now_unix};
+    const auto files = write_signal_report(output_root, signal, broker, proposal, context, bars_used);
+
+    std::cout << "Daily signal: " << instrument.symbol << '\n';
+    if (signal.ok) {
+        std::cout << "  decision session " << signal.decision_date << " close "
+                  << signal.decision_close << " " << instrument.currency << '\n'
+                  << "  prior " << signal.window << "-session average " << signal.prior_average
+                  << " (" << signal.window_first << " to " << signal.window_last << ")\n"
+                  << "  signal " << signal_state_name(signal.state) << '\n';
+    } else {
+        std::cout << "  signal unavailable: " << signal.error << '\n';
+    }
+    if (broker.confirmed)
+        std::cout << "  broker " << broker.account << " position " << broker.shares
+                  << " share(s), " << broker.open_orders.size() << " open order(s), cash "
+                  << broker.cash << " " << broker.currency << '\n';
+    else
+        std::cout << "  broker state unknown: " << broker.error << '\n';
+    std::cout << "  status " << proposal_status_name(proposal.status) << ": "
+              << (signal.ok ? proposal.reason : signal.error) << '\n';
+    if (proposal.status == ProposalStatus::Actionable && proposal.side)
+        std::cout << "  proposed " << side_name(*proposal.side) << " " << proposal.quantity
+                  << " share(s) â€” NOT SUBMITTED\n";
+    std::cout << "  report " << files.markdown << '\n';
+
+    // A failed evaluation has no decision session; record the newest bar instead so the
+    // run is still auditable, and skip the ledger entirely if there is no bar at all.
+    const std::string ledger_session =
+        signal.ok ? signal.decision_date : (bars.empty() ? std::string() : bars.back().date);
+    LedgerEntry entry{utc_timestamp(request.now_unix),
+                      ledger_session,
+                      instrument.symbol,
+                      signal.ok ? signal_state_name(signal.state) : "unavailable",
+                      signal.ok && signal.target_shares
+                          ? std::to_string(static_cast<int>(*signal.target_shares))
+                          : std::string("retain"),
+                      broker.confirmed ? std::to_string(static_cast<int>(broker.shares)) : "unknown",
+                      broker.confirmed ? std::to_string(broker.open_orders.size()) : "unknown",
+                      proposal_status_name(proposal.status),
+                      "",
+                      "",
+                      "",
+                      files.directory};
+
+    if (!execute) {
+        if (ledger_session.empty()) {
+            std::cout << "  ledger skipped: no session or bar to record\n";
+        } else {
+            append_ledger(ledger_path, entry);
+            std::cout << "  ledger " << ledger_path << '\n';
+        }
+        return signal.ok ? 0 : 1;
+    }
+
+    // ---- guarded paper execution -------------------------------------------------
+    const auto plan = plan_execution(signal, proposal, instrument.tick_size, band_bps);
+    if (proposal.status != ProposalStatus::Actionable || !proposal.side)
+        throw std::runtime_error("nothing to execute: " + proposal.reason);
+    if (!plan.ok)
+        throw std::runtime_error("no execution plan: " + plan.error);
+    if (ledger_has_session(ledger_path, instrument.symbol, signal.decision_date))
+        throw std::runtime_error("session " + signal.decision_date + " is already recorded in " +
+                                 ledger_path + "; refusing to trade it twice");
+
+    Portfolio portfolio(broker.cash, instrument.currency);
+    portfolio.add_instrument(instrument);
+    if (std::abs(broker.shares) > 1e-9)
+        portfolio.restore(broker.cash, {{instrument.ticker, broker.shares, 0.0}});
+    RiskManager risk({number("--max-order", "1000"), number("--max-position", "1000"),
+                      number("--cash-buffer", "100"), number("--fee", "1.1"),
+                      number("--slippage-bps", "5")});
+    risk.resume(); // the snapshot taken by this run is the reconciliation
+    Order order;
+    order.id = 1;
+    order.client_key = "daily/" + signal.decision_date + "/" + instrument.symbol + "/" +
+                       (plan.side == Side::Buy ? "buy" : "sell");
+    order.ticker = instrument.ticker;
+    order.side = plan.side;
+    order.type = OrderType::Limit;
+    order.quantity = plan.quantity;
+    order.limit_price = plan.limit_price;
     order.created_at = utc_timestamp(request.now_unix);
     const auto decision =
         risk.evaluate(order, portfolio, broker.open_orders, plan.reference_close, true);
