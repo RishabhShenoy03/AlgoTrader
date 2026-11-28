@@ -2,6 +2,7 @@
 #include "IbkrBroker.hpp"
 #include <arpa/inet.h>
 #include <atomic>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -101,6 +102,11 @@ class MockTws {
             }
             if (id == "20") { // reqHistoricalData: version omitted at server version 178.
                 const auto req = fields.at(1);
+                const auto trade = std::find(fields.begin(), fields.end(), "TRADES");
+                if (trade != fields.end() && trade != fields.begin()) {
+                    const auto &value = *(trade - 1);
+                    last_history_rth.store(value == "1" ? 1 : value == "0" ? 0 : -1);
+                }
                 send_frame(fd, {"4", "2", req, "2188", "Up-to-the-second historical data requires additional subscription for the API.", ""});
                 if (history_error_ == 1) {
                     send_frame(fd, {"4", "2", req, "162", "Historical data permission denied", ""});
@@ -131,6 +137,7 @@ class MockTws {
     }
 
   public:
+    std::atomic<int> last_history_rth{-1};
     int port{};
     MockTws(std::string account = "DU_TEST", std::string currency = "USD", bool complete = true, int history_error = 0)
         : account_(std::move(account)), currency_(std::move(currency)), complete_(complete), history_error_(history_error) {
@@ -219,10 +226,14 @@ int main() {
             require(failed == (permission_error != 0), "real errors/missing end marker must remain fatal");
             require(notices == 1, "2188 must be delivered as notice");
             if (!permission_error) {
+                require(server.last_history_rth.load() == 1, "default history must send useRTH=1");
+                const auto extended = broker.historical_bars(1, "2 D", "1 day", "", false);
+                require(extended.size() == 2 && server.last_history_rth.load() == 0,
+                        "extended history must send useRTH=0");
                 const auto q = broker.quote(1, 3);
                 require(q.market_data_type == 3 && !q.bid && q.ask == 101.25 && q.last == 101,
                         "delayed quote fields/type and unavailable-price filtering");
-                require(notices == 2, "delayed subscription notice must remain visible");
+                require(notices == 3, "delayed subscription notice must remain visible");
             }
             broker.disconnect();
         }

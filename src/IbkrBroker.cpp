@@ -203,7 +203,8 @@ struct IbkrBroker::Impl : DefaultEWrapper {
                                                     d.minTick,
                                                     d.longName,
                                                     d.timeZoneId,
-                                                    d.tradingHours});
+                                                    d.tradingHours,
+                                                    d.liquidHours});
             return;
         }
         if (!requests.contains(req))
@@ -552,7 +553,7 @@ std::vector<Bar> IbkrBroker::historical_bars(std::uint64_t id, const std::string
     const int req = p.next_request++;
     p.history_request = req;
     p.requests[req] = id;
-    p.client.reqHistoricalData(req, contract, end, duration, bar_size, "TRADES", 1, 2,
+    p.client.reqHistoricalData(req, contract, end, duration, bar_size, "TRADES", regular_hours ? 1 : 0, 2,
                                false, TagValueListSPtr{});
     try {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(p.config.timeout_seconds);

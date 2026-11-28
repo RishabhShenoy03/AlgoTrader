@@ -16,7 +16,7 @@ struct ContractInfo {
     long con_id{};
     std::string symbol, sec_type, exchange, currency, expiry, multiplier, trading_class;
     double min_tick{};
-    std::string long_name, time_zone, trading_hours;
+    std::string long_name, time_zone, trading_hours, liquid_hours;
 };
 
 struct IbkrConfig {

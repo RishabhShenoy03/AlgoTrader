@@ -154,8 +154,9 @@ int run_contract_lookup(const std::unordered_map<std::string, std::string> &args
                   << c.currency << "  expiry " << c.expiry << "  multiplier " << c.multiplier
                   << "  minTick " << c.min_tick << "  class " << c.trading_class << "  tz "
                   << c.time_zone << "  " << c.long_name << '\n';
-    if (!found.empty())
-        std::cout << "tradingHours: " << found.front().trading_hours << '\n';
+    for (const auto &c : found)
+        std::cout << "contract " << c.con_id << " tradingHours: " << c.trading_hours
+                  << "\ncontract " << c.con_id << " liquidHours: " << c.liquid_hours << '\n';
     std::cout << found.size() << " contract(s)\n";
     return 0;
 }
