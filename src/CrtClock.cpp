@@ -73,7 +73,7 @@ double round_adverse(double price, double tick, int direction, bool is_entry) {
 }
 
 std::string minutes_to_hm(int m) {
-    char buf[8];
+    char buf[32];
     std::snprintf(buf, sizeof buf, "%02d:%02d", m / 60, m % 60);
     return buf;
 }
@@ -282,7 +282,7 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
                 std::time_t(days * 86400 + s.hour * 3600 + s.minute * 60 + 15 * 60);
             std::tm g{};
             gmtime_r(&epoch, &g);
-            char buf[32];
+            char buf[80];
             std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:00Z", g.tm_year + 1900,
                           g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min);
             expected_entry = buf;

@@ -203,7 +203,11 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
     if (args.contains("--hold-within-session")) {
         config.hold_within_session = true;
         const auto path = value("--session-schedule");
+        if (path.empty())
+            throw std::invalid_argument("--hold-within-session requires --session-schedule FILE");
         std::ifstream in(path);
+        if (!in.is_open())
+            throw std::runtime_error("cannot open session schedule: " + path);
         std::string line;
         if (!std::getline(in, line) || line != "date,start_minute,end_minute")
             throw std::invalid_argument("session schedule needs date,start_minute,end_minute header");
