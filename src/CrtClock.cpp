@@ -227,8 +227,8 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
         const auto &range = usable[i];
         const auto &sweep = usable[i + 1];
 
-        // Consecutive buckets only: same session next bucket, or the first bucket of a later
-        // session when the range is the last bucket of its session.
+        // Only adjacent buckets on the same local day can form a pair. A bucket
+        // merely appearing next in the configuration does not make it adjacent.
         std::size_t range_bucket = 0;
         while (range_bucket < config.buckets.size() &&
                config.buckets[range_bucket].start_minute != range.start_minute)
@@ -238,7 +238,8 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
         const bool last_bucket = range_bucket + 1 == config.buckets.size();
         const bool same_day_next =
             !last_bucket && range.session_date == sweep.session_date &&
-            sweep.start_minute == config.buckets[range_bucket + 1].start_minute;
+            sweep.start_minute == config.buckets[range_bucket + 1].start_minute &&
+            sweep.start_minute == range.start_minute + config.buckets[range_bucket].length_minutes;
         // Without an exchange calendar, cross-session adjacency cannot be verified.
         // Refuse such pairs rather than skipping missing sessions.
         if (!same_day_next)

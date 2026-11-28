@@ -1,5 +1,14 @@
 # CRT on gold futures: rules, data and result
 
+> **Historical report; superseded data diagnosis.** The historical request in
+> the version used for these exports hardcoded `useRTH=1`, despite the CLI
+> flag. A later five-session probe using the fixed version returned extended
+> history. Statements below that the account lacked overnight data or needed a
+> subscription are unsupported. The original 09:30 and 13:30 four-hour
+> buckets remain a distinct definition: the latter crosses the normal 17:00
+> ET session break. The 2-hour results below are also superseded by later
+> lifecycle corrections; see [CRT_GOLD_AUDIT.md](CRT_GOLD_AUDIT.md).
+
 > **Correction (2026-11-28).** This report is preserved as historical evidence, but three
 > of its statements are wrong and were identified by an independent review:
 >

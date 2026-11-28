@@ -144,6 +144,17 @@ void test_cross_session_pair_rejected() {
     auto r = algo::run_crt_clock(b, cfg());
     check(r.pairs_examined == 0, "cross-session pair is rejected without an exchange calendar");
 }
+void test_nonadjacent_same_day_buckets_rejected() {
+    std::vector<algo::Bar> bars;
+    add_bucket(bars, "2026-01-05", 14, 30, 105, 110, 100, 106);
+    // Gap from 13:30 ET to 15:30 ET; this must not become a sweep candle.
+    add_bucket(bars, "2026-01-05", 20, 30, 104, 108, 95, 104, 8);
+    auto c = cfg();
+    c.buckets = {{570, 240}, {930, 120}};
+    const auto r = algo::run_crt_clock(bars, c);
+    check(r.ok && r.candles.size() == 2, "non-adjacent fixture has two complete candles");
+    check(r.pairs_examined == 0 && r.trades.empty(), "same-day buckets with a gap are not paired");
+}
 void test_close_above_range_high_is_not_bullish() {
     auto b = bullish_fixture();
     // Replace the sweep bar: sweeps the low but closes ABOVE the range high (110).
@@ -359,6 +370,7 @@ int main() {
     test_missing_bar_makes_candle_incomplete();
     test_missing_full_session_does_not_pair();
     test_cross_session_pair_rejected();
+    test_nonadjacent_same_day_buckets_rejected();
     test_close_above_range_high_is_not_bullish();
     test_close_below_range_low_is_not_bearish();
     test_equality_is_not_inside();
