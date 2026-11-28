@@ -25,6 +25,11 @@ struct CrtBucket {
     int length_minutes;
 };
 
+struct CrtSessionWindow {
+    std::string date; // America/New_York calendar date
+    int start_minute{}, end_minute{}; // [start, end), same local day
+};
+
 struct CrtClockConfig {
     std::vector<CrtBucket> buckets; // e.g. {570,240} = 09:30 for 4 hours
     double multiplier{1};
@@ -35,10 +40,9 @@ struct CrtClockConfig {
     bool allow_shorts{true};
     double max_hold_hours{8}; // count of 15-minute bars; gaps while holding stop the run
     std::string cutoff_date; // YYYY-MM-DD ET: no entry on/after, positions forced out before
-    // Default off keeps the fail-closed behaviour: a position that meets a session break aborts
-    // the run. When on, a setup is skipped unless every bar it needs for its full holding
-    // period exists on the same ET date, so a hold never straddles a break.
+    // Explicit predeclared local-day windows; no data availability used for decisions.
     bool hold_within_session{false};
+    std::vector<CrtSessionWindow> session_windows;
 };
 
 struct CrtClockCandle {

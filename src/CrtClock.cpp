@@ -111,6 +111,15 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
         std::floor(config.max_hold_hours * 4) != config.max_hold_hours * 4) {
         result.error = "max hold must be a positive multiple of 15 minutes"; return result;
     }
+    if (config.hold_within_session && config.session_windows.empty()) {
+        result.error = "hold-within-session requires an explicit schedule"; return result;
+    }
+    for (const auto &w : config.session_windows) {
+        if (w.date.size() != 10 || w.start_minute < 0 || w.end_minute > 1440 ||
+            w.start_minute >= w.end_minute || w.start_minute % 15 || w.end_minute % 15) {
+            result.error = "invalid session schedule window"; return result;
+        }
+    }
     for (const auto &b : config.buckets) {
         if (b.start_minute < 0 || b.start_minute >= 1440 || b.length_minutes <= 0 ||
             b.length_minutes % 15 != 0 || b.start_minute + b.length_minutes > 1440) {
@@ -306,39 +315,21 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
             continue;
         }
 
-        // Optional: refuse setups whose full holding period would cross a session break.
-        // Checked before entry, from data only - no future price and no forced exit.
+        // The permitted window is a predeclared schedule, not future observed bars.
         if (config.hold_within_session) {
-            const std::size_t need = static_cast<std::size_t>(std::max(1.0, config.max_hold_hours * 4));
-            std::string entry_date_local;
-            int entry_minute_local = 0;
-            et_local_from_utc(entry_bar.date, entry_date_local, entry_minute_local);
-            bool complete_hold = true;
-            for (std::size_t k = 0; k < need; ++k) {
-                Stamp s;
-                parse_stamp(entry_bar.date, s);
-                const std::int64_t days =
-                    days_from_civil(s.year, unsigned(s.month), unsigned(s.day));
-                std::time_t epoch =
-                    std::time_t(days * 86400 + s.hour * 3600 + s.minute * 60 + k * 900);
-                std::tm g{};
-                gmtime_r(&epoch, &g);
-                char buf[32];
-                std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:00Z", g.tm_year + 1900,
-                              g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min);
-                auto it = bar_index.find(buf);
-                std::string d_local;
-                int m_local = 0;
-                if (it == bar_index.end() || !et_local_from_utc(buf, d_local, m_local) ||
-                    d_local != entry_date_local) {
-                    complete_hold = false;
-                    break;
-                }
+            bool found_date = false, fits = false;
+            for (const auto &w : config.session_windows) {
+                if (w.date != entry_date) continue;
+                found_date = true;
+                if (entry_minute >= w.start_minute &&
+                    entry_minute + config.max_hold_hours * 60 <= w.end_minute)
+                    fits = true;
             }
-            if (!complete_hold) {
-                ++result.skipped_session_end;
-                continue;
+            if (!found_date) {
+                result.error = "missing declared session schedule for " + entry_date;
+                return result;
             }
+            if (!fits) { ++result.skipped_session_end; continue; }
         }
 
         ++result.setups;

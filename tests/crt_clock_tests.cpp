@@ -325,11 +325,26 @@ void test_hold_within_session_skips_crossing_setups() {
     c.buckets = {{570, 120}, {690, 120}, {810, 120}, {930, 120}};
     c.max_hold_hours = 4; // 16 bars will not fit after a mid-session entry
     c.hold_within_session = true;
+    c.session_windows = {{"2026-01-05", 570, 960}};
     const auto r = algo::run_crt_clock(two_pair_day(), c);
     check(r.trades.empty(), "a hold that would cross the session is not taken");
     check(r.skipped_session_end >= 1, "counted as a session-end skip");
 }
 
+void test_schedule_does_not_depend_on_future_data() {
+    auto c = cfg(); c.hold_within_session = true;
+    c.session_windows = {{"2026-01-05", 570, 1440}};
+    c.max_hold_hours = 1;
+    auto b = bullish_fixture();
+    b.erase(b.begin() + 33); // expected 22:45 bar is missing after entry
+    b.push_back(mk(stamp("2026-01-05", 23, 0), 104, 105, 103, 104));
+    auto r = algo::run_crt_clock(b, c);
+    check(!r.ok && r.error.find("missing 15-minute bar") != std::string::npos,
+          "unexpected future gap fails the run, not a session skip");
+    c.session_windows.clear();
+    r = algo::run_crt_clock(b, c);
+    check(!r.ok, "filter requires a schedule");
+}
 void test_max_hold_must_be_a_bar_multiple() {
     auto c = cfg();
     c.max_hold_hours = 1.1; // not a multiple of 15 minutes
@@ -355,6 +370,7 @@ int main() {
     test_data_end_with_open_position_fails();
     test_hold_within_session_skips_crossing_setups();
     test_max_hold_must_be_a_bar_multiple();
+    test_schedule_does_not_depend_on_future_data();
     test_adverse_tick_rounding();
     test_slippage_decomposition();
     test_gap_through_stop_is_adverse();
