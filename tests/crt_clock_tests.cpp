@@ -276,6 +276,66 @@ void test_reconciliation() {
         sum += t.net;
     near(r.end_equity - r.start_notional, sum, "equity change equals summed net", 1e-6);
 }
+
+// Bars for two consecutive 2-hour pairs inside one session, no gaps.
+std::vector<algo::Bar> two_pair_day() {
+    std::vector<algo::Bar> b;
+    add_bucket(b, "2026-01-05", 14, 30, 105, 110, 100, 106, 8); // A range 100..110
+    add_bucket(b, "2026-01-05", 16, 30, 104, 108, 103, 104, 7); // B
+    b.push_back(mk(stamp("2026-01-05", 18, 15), 104, 107, 95, 105)); // B sweeps low, closes inside
+    b.push_back(mk(stamp("2026-01-05", 18, 30), 104, 105, 103, 104)); // C first bar = entry A
+    add_bucket(b, "2026-01-05", 18, 45, 104, 109, 104, 106, 7);      // rest of C, sweeps B high
+    add_bucket(b, "2026-01-05", 20, 30, 104, 105, 103, 104, 5);      // D: would-be entry B
+    return b;
+}
+
+void test_signal_while_position_open_is_skipped() {
+    auto c = cfg();
+    c.buckets = {{570, 120}, {690, 120}, {810, 120}, {930, 120}};
+    c.max_hold_hours = 3; // trade 1 exits inside the data, after the second signal has formed
+    const auto r = algo::run_crt_clock(two_pair_day(), c);
+    check(r.ok, "run completes");
+    check(r.trades.size() == 1, "only one trade is taken");
+    check(r.skipped_open_position >= 1,
+          "a signal whose candle closed while a position was open is skipped and counted");
+}
+
+std::vector<algo::Bar> open_ended_fixture() {
+    std::vector<algo::Bar> b;
+    add_bucket(b, "2026-01-05", 14, 30, 105, 110, 100, 106);
+    add_bucket(b, "2026-01-05", 18, 30, 104, 106, 101, 103, 15);
+    b.push_back(mk(stamp("2026-01-05", 22, 15), 103, 106, 95, 105)); // sweep low
+    b.push_back(mk(stamp("2026-01-05", 22, 30), 104, 105, 103, 104)); // entry
+    b.push_back(mk(stamp("2026-01-05", 22, 45), 104, 105, 103, 104)); // stays inside both levels
+    b.push_back(mk(stamp("2026-01-05", 23, 0), 104, 105, 103, 104));
+    return b;
+}
+
+void test_data_end_with_open_position_fails() {
+    auto b = open_ended_fixture();
+    auto c = cfg();
+    c.max_hold_hours = 24; // never reaches the time exit before the data ends
+    const auto r = algo::run_crt_clock(b, c);
+    check(!r.ok, "an open position at the end of the data stops the run");
+    check(r.error.find("data ended") != std::string::npos, "error names the missing exit");
+}
+
+void test_hold_within_session_skips_crossing_setups() {
+    auto c = cfg();
+    c.buckets = {{570, 120}, {690, 120}, {810, 120}, {930, 120}};
+    c.max_hold_hours = 4; // 16 bars will not fit after a mid-session entry
+    c.hold_within_session = true;
+    const auto r = algo::run_crt_clock(two_pair_day(), c);
+    check(r.trades.empty(), "a hold that would cross the session is not taken");
+    check(r.skipped_session_end >= 1, "counted as a session-end skip");
+}
+
+void test_max_hold_must_be_a_bar_multiple() {
+    auto c = cfg();
+    c.max_hold_hours = 1.1; // not a multiple of 15 minutes
+    const auto r = algo::run_crt_clock(bullish_fixture(), c);
+    check(!r.ok, "a holding period off the 15-minute grid is refused");
+}
 } // namespace
 
 int main() {
@@ -291,6 +351,10 @@ int main() {
     test_missing_entry_bar_is_skipped();
     test_no_entry_while_position_open();
     test_cutoff_blocks_long_and_short();
+    test_signal_while_position_open_is_skipped();
+    test_data_end_with_open_position_fails();
+    test_hold_within_session_skips_crossing_setups();
+    test_max_hold_must_be_a_bar_multiple();
     test_adverse_tick_rounding();
     test_slippage_decomposition();
     test_gap_through_stop_is_adverse();

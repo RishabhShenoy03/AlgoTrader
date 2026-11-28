@@ -35,6 +35,10 @@ struct CrtClockConfig {
     bool allow_shorts{true};
     double max_hold_hours{8}; // count of 15-minute bars; gaps while holding stop the run
     std::string cutoff_date; // YYYY-MM-DD ET: no entry on/after, positions forced out before
+    // Default off keeps the fail-closed behaviour: a position that meets a session break aborts
+    // the run. When on, a setup is skipped unless every bar it needs for its full holding
+    // period exists on the same ET date, so a hold never straddles a break.
+    bool hold_within_session{false};
 };
 
 struct CrtClockCandle {
@@ -76,6 +80,7 @@ struct CrtClockResult {
     int skipped_missing_entry_bar{};
     int skipped_open_position{};
     int skipped_cutoff{};
+    int skipped_session_end{};
     double start_notional{}, end_equity{}, max_drawdown{};
 };
 

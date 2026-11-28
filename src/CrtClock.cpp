@@ -306,6 +306,41 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
             continue;
         }
 
+        // Optional: refuse setups whose full holding period would cross a session break.
+        // Checked before entry, from data only - no future price and no forced exit.
+        if (config.hold_within_session) {
+            const std::size_t need = static_cast<std::size_t>(std::max(1.0, config.max_hold_hours * 4));
+            std::string entry_date_local;
+            int entry_minute_local = 0;
+            et_local_from_utc(entry_bar.date, entry_date_local, entry_minute_local);
+            bool complete_hold = true;
+            for (std::size_t k = 0; k < need; ++k) {
+                Stamp s;
+                parse_stamp(entry_bar.date, s);
+                const std::int64_t days =
+                    days_from_civil(s.year, unsigned(s.month), unsigned(s.day));
+                std::time_t epoch =
+                    std::time_t(days * 86400 + s.hour * 3600 + s.minute * 60 + k * 900);
+                std::tm g{};
+                gmtime_r(&epoch, &g);
+                char buf[32];
+                std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:00Z", g.tm_year + 1900,
+                              g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min);
+                auto it = bar_index.find(buf);
+                std::string d_local;
+                int m_local = 0;
+                if (it == bar_index.end() || !et_local_from_utc(buf, d_local, m_local) ||
+                    d_local != entry_date_local) {
+                    complete_hold = false;
+                    break;
+                }
+            }
+            if (!complete_hold) {
+                ++result.skipped_session_end;
+                continue;
+            }
+        }
+
         ++result.setups;
         CrtClockTrade trade;
         trade.range_start = range.start_utc;
@@ -495,6 +530,7 @@ void write_crt_clock_report(const std::string &directory, const CrtClockResult &
        << "| Skipped: position already open | " << result.skipped_open_position << " |\n"
        << "| Skipped: gap beyond target/stop | " << result.skipped_gap_beyond_target << " |\n"
        << "| Skipped: cutoff | " << result.skipped_cutoff << " |\n"
+       << "| Skipped: hold would cross a session | " << result.skipped_session_end << " |\n"
        << "| Trades | " << result.trades.size() << " |\n"
        << "| Wins | " << wins << " |\n"
        << "| Gross P&L before slippage | " << pre << " |\n"

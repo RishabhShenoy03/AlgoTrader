@@ -108,9 +108,12 @@ counted too (`skipped_open_position`) instead of vanishing.
 
 ### Claim 5 — P&L and reports
 
-Before: `gross` was computed from the **already-slipped** fills, `slippage` was calculated
-but never subtracted, and `net = gross − fees`. So the report's "Gross P&L" was really
-post-slippage, pre-fee, and "net" quietly ignored slippage entirely.
+Before: `gross` was computed from the **already-slipped** fills and `net = gross − fees`.
+So slippage was never missing from net — it was baked into the fills — but the report
+called that number "gross" and the separate `slippage` field was computed and then
+discarded, so the decomposition was unreadable. (An earlier draft of this audit said net
+"ignored slippage entirely"; that was wrong, and the follow-up branch is right to correct
+it. The defect was the label and the missing decomposition, not a missing deduction.)
 
 After, per trade: `gross_pre_slippage` (reference prices), `slippage` (pre-slip minus
 as-filled), `fees`, and `net = gross_pre_slippage − slippage − fees`. Asserted in
@@ -217,3 +220,43 @@ done
 Data hashes: full export `1c22fa966970324dc6cd69355ff3fa46695cad2c5292e27efef57ad510d3dde5`,
 dev split `54f95131321117fb8ebd09182dcbbe748c3aea5829c22296e36849369af96444`, eval split
 `ec3cb206a9633e2eeceac04db531cf41c46b716248ad6ccdca9d4b619ef29aad`.
+
+## 7. Follow-up: session and lifecycle hardening (`219444c`)
+
+Reviewed on `fix/crt-session-lifecycle`. The changes are sound and the full suites pass
+(`ctest dev` 11/11, `ctest ibkr` 12/12), not just the clock test.
+
+- **Cross-session pairs are refused outright** until an exchange calendar exists. The
+  previous version paired the last bucket of one session with the first of the next.
+- **A signal whose candle closed while a position was open is skipped** and counted, so a
+  setup can never be taken retroactively after the trade that blocked it has closed.
+- **Fail closed on unknown exits**: a position that meets missing 15-minute bars, the
+  cutoff, or the end of data now stops the run instead of assuming the previous close.
+- **Holding time is a count of observed bars**, and `max_hold_hours` must land on the
+  15-minute grid.
+
+### Consequence: the 2-hour experiment no longer runs
+
+This is not a bug, but it is the headline result of the hardening. With a 4-hour hold and
+a 7.5-hour data window, every setup either aborts the run (fail-closed) or is skipped by
+the session guard:
+
+```
+$ crt-clock --buckets 570:120,690:120,810:120,930:120 --max-hold-hours 4
+Error: missing 15-minute bar while holding; exit is unknown
+$ ... --hold-within-session
+setups 0, trades 0   (17 setups skipped: hold would cross a session)
+```
+
+The earlier −$5,215 / −$12,990 figures therefore depended on holding positions across the
+overnight break, which the corrected lifecycle (rightly) refuses to assume. **There is no
+valid corrected P&L for the 2-hour definition on this dataset.** Any number I published
+for it is superseded by "not measurable under the frozen rules".
+
+### Tests added on this branch
+
+Four gaps the follow-up flagged: a signal whose candle closed while a position was open is
+skipped and counted; an open position at the end of data stops the run; `hold_within_session`
+skips setups whose hold would cross a session; `max_hold_hours` must be a bar multiple.
+Which is to say the original overlap test was replaced by a gap test in `219444c`, leaving
+the overlap path unasserted — it is covered again now.

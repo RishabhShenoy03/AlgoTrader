@@ -200,6 +200,8 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
     config.cutoff_date = value("--cutoff");
     if (args.contains("--long-only"))
         config.allow_shorts = false;
+    if (args.contains("--hold-within-session"))
+        config.hold_within_session = true;
 
     std::vector<Bar> bars;
     CsvDataFeed feed(data_path);
@@ -674,13 +676,14 @@ int main(int argc, char **argv) {
                                                "--ledger",        "--limit-band-bps", "--execute",
                                                "--range-bars", "--max-hold-bars", "--symbol",
                                                "--sec-type", "--expiry", "--exchange",
-                                               "--buckets", "--max-hold-hours", "--cutoff",
+                                               "--buckets", "--max-hold-hours", "--cutoff", "--hold-within-session",
                                                "--wait-until-close", "--extended-hours", "--range-bars", "--max-hold-bars",
                                                "--long-only", "--symbol", "--sec-type", "--expiry",
                                                "--exchange"};
         // Most options take a value; a few are bare switches.
-        const std::set<std::string> switches = {"--execute",        "--wait-until-close",
-                                                "--extended-hours", "--long-only"};
+        const std::set<std::string> switches = {"--execute",           "--wait-until-close",
+                                                "--extended-hours",    "--long-only",
+                                                "--hold-within-session"};
         for (int i = 2; i < argc;) {
             const std::string key = argv[i];
             if (!allowed.contains(key))
