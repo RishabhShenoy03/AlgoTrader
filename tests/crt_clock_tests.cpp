@@ -261,6 +261,23 @@ void test_close_above_range_high_is_not_bullish() {
     check(r.trades.empty(), "a close above the range high must not qualify as bullish");
 }
 
+void test_close_outside_counted_in_both_direction_modes() {
+    auto b = bullish_fixture();
+    // Sweep below 100 but close exactly on the lower boundary.
+    b[31] = mk(stamp("2026-01-05", 22, 15), 103, 106, 95, 100);
+    auto c = cfg();
+    auto r = algo::run_crt_clock(b, c);
+    check(r.skipped_close_outside == 1 && r.trades.empty(), "outside close counted in both-side mode");
+    c.allow_shorts = false;
+    r = algo::run_crt_clock(b, c);
+    check(r.skipped_close_outside == 1 && r.trades.empty(), "outside close counted in long-only mode");
+
+    // A valid bearish reclaim is disabled, not an outside-range close.
+    b[31] = mk(stamp("2026-01-05", 22, 15), 103, 112, 101, 105);
+    r = algo::run_crt_clock(b, c);
+    check(r.skipped_close_outside == 0 && r.trades.empty(), "disabled short is not an outside close");
+}
+
 void test_close_below_range_low_is_not_bearish() {
     std::vector<algo::Bar> b;
     add_bucket(b, "2026-01-05", 14, 30, 105, 110, 100, 106);
@@ -474,6 +491,7 @@ int main() {
     test_session_tail_not_full_four_hours();
     test_utc_sessions_dst_offsets();
     test_close_above_range_high_is_not_bullish();
+    test_close_outside_counted_in_both_direction_modes();
     test_close_below_range_low_is_not_bearish();
     test_equality_is_not_inside();
     test_double_sided_sweep_skipped();

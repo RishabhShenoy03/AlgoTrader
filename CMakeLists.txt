@@ -42,6 +42,8 @@ if(BUILD_TESTING)
     if(Python3_Interpreter_FOUND)
         add_test(NAME research_runner COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/research_tests.py $<TARGET_FILE:algotrader> ${CMAKE_CURRENT_SOURCE_DIR})
+        add_test(NAME crt_schedule_cli COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/crt_schedule_cli_test.py $<TARGET_FILE:algotrader> ${CMAKE_CURRENT_SOURCE_DIR})
     endif()
     add_test(NAME portfolio_demo COMMAND ${CMAKE_COMMAND} -DDEMO=$<TARGET_FILE:mainmain> -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_demo.cmake)
     add_executable(engine_tests tests/engine_tests.cpp)

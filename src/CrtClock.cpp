@@ -324,18 +324,20 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
             continue;
         }
         // The close must be strictly inside BOTH boundaries; equality is not inside.
+        const bool inside = sweep.close > range.low && sweep.close < range.high;
+        if ((swept_low || swept_high) && !inside) {
+            ++result.skipped_close_outside;
+            continue;
+        }
         int direction = 0;
-        if (swept_low && sweep.close > range.low && sweep.close < range.high)
+        if (swept_low && inside)
             direction = 1;
-        else if (swept_high && sweep.close < range.high && sweep.close > range.low) {
+        else if (swept_high && inside) {
             if (config.allow_shorts)
                 direction = -1;
         }
-        if (direction == 0) {
-            if ((swept_low || swept_high) && !config.allow_shorts)
-                ++result.skipped_close_outside;
+        if (direction == 0)
             continue;
-        }
 
         const double stop = direction == 1 ? sweep.low : sweep.high;
         const double target = direction == 1 ? range.high : range.low;

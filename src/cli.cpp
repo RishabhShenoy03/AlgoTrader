@@ -203,6 +203,11 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
     config.cutoff_date = value("--cutoff");
     if (args.contains("--long-only"))
         config.allow_shorts = false;
+    const auto schedule_line = [](std::istream &in, std::string &line) {
+        if (!std::getline(in, line)) return false;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        return true;
+    };
     if (args.contains("--hold-within-session")) {
         config.hold_within_session = true;
         const auto path = value("--session-schedule");
@@ -212,9 +217,9 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
         if (!in.is_open())
             throw std::runtime_error("cannot open session schedule: " + path);
         std::string line;
-        if (!std::getline(in, line) || line != "date,start_minute,end_minute")
+        if (!schedule_line(in, line) || line != "date,start_minute,end_minute")
             throw std::invalid_argument("session schedule needs date,start_minute,end_minute header");
-        while (std::getline(in, line)) {
+        while (schedule_line(in, line)) {
             std::stringstream row(line);
             std::string date, start, end, extra;
             if (!std::getline(row, date, ',') || !std::getline(row, start, ',') ||
@@ -232,9 +237,9 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
         std::ifstream in(path);
         if (!in.is_open()) throw std::runtime_error("cannot open UTC session schedule: " + path);
         std::string line;
-        if (!std::getline(in, line) || line != "session_id,start_utc,end_utc")
+        if (!schedule_line(in, line) || line != "session_id,start_utc,end_utc")
             throw std::invalid_argument("UTC session schedule needs session_id,start_utc,end_utc header");
-        while (std::getline(in, line)) {
+        while (schedule_line(in, line)) {
             std::stringstream row(line);
             std::string id, start, end, extra;
             if (!std::getline(row, id, ',') || !std::getline(row, start, ',') ||
