@@ -30,6 +30,11 @@ struct CrtSessionWindow {
     int start_minute{}, end_minute{}; // [start, end), same local day
 };
 
+// UTC endpoints are explicit so an overnight session and DST are unambiguous.
+struct CrtUtcSession {
+    std::string id, start_utc, end_utc; // [start, end)
+};
+
 struct CrtClockConfig {
     std::vector<CrtBucket> buckets; // e.g. {570,240} = 09:30 for 4 hours
     double multiplier{1};
@@ -43,6 +48,9 @@ struct CrtClockConfig {
     // Explicit predeclared local-day windows; no data availability used for decisions.
     bool hold_within_session{false};
     std::vector<CrtSessionWindow> session_windows;
+    // Opt-in mode: bucket starts are minutes elapsed since each UTC session start.
+    // Holding is always constrained to the declared session in this mode.
+    std::vector<CrtUtcSession> utc_sessions;
 };
 
 struct CrtClockCandle {

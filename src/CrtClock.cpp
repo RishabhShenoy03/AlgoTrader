@@ -44,6 +44,22 @@ std::int64_t days_from_civil(int y, unsigned m, unsigned d) {
     return era * 146097LL + static_cast<int>(doe) - 719468;
 }
 
+// Session mode accepts only canonical UTC timestamps on whole minutes.
+bool utc_epoch(const std::string &s, std::int64_t &out) {
+    Stamp t;
+    if (s.size() != 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' ||
+        s[13] != ':' || s.substr(16) != ":00Z" || !parse_stamp(s, t))
+        return false;
+    for (std::size_t i : {0U,1U,2U,3U,5U,6U,8U,9U,11U,12U,14U,15U})
+        if (s[i] < '0' || s[i] > '9') return false;
+    out = days_from_civil(t.year, unsigned(t.month), unsigned(t.day)) * 86400 +
+          t.hour * 3600 + t.minute * 60;
+    const std::time_t value = static_cast<std::time_t>(out);
+    std::tm check{};
+    return gmtime_r(&value, &check) && check.tm_year + 1900 == t.year &&
+           check.tm_mon + 1 == t.month && check.tm_mday == t.day;
+}
+
 std::string iso_date(int y, int m, int d) {
     char buf[16];
     std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", y, m, d);
@@ -107,6 +123,28 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
         result.error = "no declared clock buckets";
         return result;
     }
+    struct UtcWindow { std::string id; std::int64_t start, end; };
+    std::vector<UtcWindow> utc_windows;
+    std::set<std::string> session_ids;
+    for (const auto &w : config.utc_sessions) {
+        std::int64_t start, end;
+        if (w.id.empty() || !session_ids.insert(w.id).second ||
+            !utc_epoch(w.start_utc, start) || !utc_epoch(w.end_utc, end) ||
+            start % 900 || end % 900 || start >= end || end - start > 86400 ||
+            (!utc_windows.empty() && start < utc_windows.back().end)) {
+            result.error = "invalid, overlapping or unordered UTC session schedule";
+            return result;
+        }
+        utc_windows.push_back({w.id, start, end});
+    }
+    const bool session_mode = !utc_windows.empty();
+    if (session_mode && config.max_hold_hours > 24) {
+        result.error = "UTC session mode holding limit cannot exceed 24 hours"; return result;
+    }
+    if (session_mode && (config.hold_within_session || !config.session_windows.empty())) {
+        result.error = "UTC session mode already constrains holding; do not use a local schedule";
+        return result;
+    }
     if (!std::isfinite(config.max_hold_hours) || config.max_hold_hours <= 0 ||
         std::floor(config.max_hold_hours * 4) != config.max_hold_hours * 4) {
         result.error = "max hold must be a positive multiple of 15 minutes"; return result;
@@ -122,11 +160,18 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
     }
     for (const auto &b : config.buckets) {
         if (b.start_minute < 0 || b.start_minute >= 1440 || b.length_minutes <= 0 ||
-            b.length_minutes % 15 != 0 || b.start_minute + b.length_minutes > 1440) {
-            result.error = "bucket must start and end in-day on 15-minute steps";
+            b.start_minute % 15 != 0 || b.length_minutes % 15 != 0 ||
+            b.start_minute + b.length_minutes > 1440) {
+            result.error = "bucket must start and end within 24 hours on 15-minute steps";
             return result;
         }
     }
+    for (std::size_t i = 1; i < config.buckets.size(); ++i)
+        if (config.buckets[i].start_minute < config.buckets[i-1].start_minute +
+                                                    config.buckets[i-1].length_minutes) {
+            result.error = "buckets must be ordered and non-overlapping";
+            return result;
+        }
 
     // Build candles: every expected 15-minute slot must arrive exactly once, on the grid.
     struct Key {
@@ -145,7 +190,20 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
     std::map<Key, Builder> builders;
     std::set<std::string> seen_timestamps;
 
+    std::int64_t previous_bar = 0;
+    bool have_previous_bar = false;
+
     for (const auto &bar : bars) {
+        std::int64_t epoch = 0;
+        if (session_mode) {
+            if (!utc_epoch(bar.date, epoch) || epoch % 900 ||
+                (have_previous_bar && epoch <= previous_bar)) {
+                result.error = "UTC session mode requires strictly increasing, on-grid UTC bars";
+                return result;
+            }
+            previous_bar = epoch;
+            have_previous_bar = true;
+        }
         if (!seen_timestamps.insert(bar.date).second) {
             ++result.duplicate_bars;
             continue;
@@ -160,13 +218,26 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
             ++result.off_grid_bars;
             continue;
         }
+        std::string candle_date = date;
+        int candle_minute = minute_of_day;
+        const UtcWindow *session = nullptr;
+        if (session_mode) {
+            for (const auto &w : utc_windows)
+                if (epoch >= w.start && epoch < w.end) { session = &w; break; }
+            if (!session) {
+                result.error = "bar outside declared UTC sessions: " + bar.date;
+                return result;
+            }
+            candle_date = session->id;
+            candle_minute = static_cast<int>((epoch - session->start) / 60);
+        }
         for (const auto &b : config.buckets) {
-            if (minute_of_day < b.start_minute || minute_of_day >= b.start_minute + b.length_minutes)
+            if (candle_minute < b.start_minute || candle_minute >= b.start_minute + b.length_minutes)
                 continue;
-            Builder &entry = builders[Key{date, b.start_minute}];
+            Builder &entry = builders[Key{candle_date, b.start_minute}];
             if (!entry.started) {
                 entry.started = true;
-                entry.candle.session_date = date;
+                entry.candle.session_date = candle_date;
                 entry.candle.start_minute = b.start_minute;
                 entry.candle.start_utc = bar.date;
                 entry.candle.bars_expected = b.length_minutes / 15;
@@ -181,8 +252,8 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
             }
             entry.candle.end_utc = bar.date;
             ++entry.candle.bars_seen;
-            entry.slots.insert(minute_of_day - b.start_minute);
-            entry.by_slot[minute_of_day - b.start_minute] = &bar;
+            entry.slots.insert(candle_minute - b.start_minute);
+            entry.by_slot[candle_minute - b.start_minute] = &bar;
             break;
         }
     }
@@ -268,7 +339,12 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
 
         const double stop = direction == 1 ? sweep.low : sweep.high;
         const double target = direction == 1 ? range.high : range.low;
-        if (!config.cutoff_date.empty() && sweep.session_date >= config.cutoff_date) {
+        std::string sweep_date;
+        int sweep_minute = 0;
+        if (!et_local_from_utc(sweep.end_utc, sweep_date, sweep_minute)) {
+            result.error = "invalid signal timestamp"; return result;
+        }
+        if (!config.cutoff_date.empty() && sweep_date >= config.cutoff_date) {
             ++result.skipped_cutoff;
             continue;
         }
@@ -317,7 +393,19 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
         }
 
         // The permitted window is a predeclared schedule, not future observed bars.
-        if (config.hold_within_session) {
+        if (session_mode) {
+            std::int64_t entry_epoch = 0;
+            if (!utc_epoch(entry_bar.date, entry_epoch)) {
+                result.error = "invalid entry timestamp"; return result;
+            }
+            const auto window = std::find_if(utc_windows.begin(), utc_windows.end(),
+                [&](const UtcWindow &w) { return w.id == sweep.session_date; });
+            if (window == utc_windows.end() || entry_epoch < window->start ||
+                entry_epoch >= window->end ||
+                entry_epoch + static_cast<std::int64_t>(config.max_hold_hours * 3600) > window->end) {
+                ++result.skipped_session_end; continue;
+            }
+        } else if (config.hold_within_session) {
             bool found_date = false, fits = false;
             for (const auto &w : config.session_windows) {
                 if (w.date != entry_date) continue;
@@ -471,11 +559,17 @@ void write_crt_clock_report(const std::string &directory, const CrtClockResult &
     candles << "session_date,start_utc,end_utc,start_time_et,bars_seen,bars_expected,complete,"
                "reason,open,high,low,close\n"
             << std::setprecision(10);
-    for (const auto &c : result.candles)
+    for (const auto &c : result.candles) {
+        int et_minute = c.start_minute;
+        if (!config.utc_sessions.empty()) {
+            std::string et_date;
+            et_local_from_utc(c.start_utc, et_date, et_minute);
+        }
         candles << c.session_date << ',' << c.start_utc << ',' << c.end_utc << ','
-                << minutes_to_hm(c.start_minute) << ',' << c.bars_seen << ','
+                << minutes_to_hm(et_minute) << ',' << c.bars_seen << ','
                 << c.bars_expected << ',' << (c.complete ? 1 : 0) << ',' << c.incomplete_reason
                 << ',' << c.open << ',' << c.high << ',' << c.low << ',' << c.close << '\n';
+    }
 
     // Realised-only curve: one point per closed trade, no mark-to-market.
     std::ofstream curve(directory + "/equity.csv");
@@ -501,8 +595,8 @@ void write_crt_clock_report(const std::string &directory, const CrtClockResult &
     }
     std::ostringstream md;
     md << std::fixed << std::setprecision(2)
-       << "# Clock-aligned CRT (corrected) - buckets from "
-       << minutes_to_hm(config.buckets.empty() ? 0 : config.buckets.front().start_minute) << " ET\n\n"
+       << "# Clock-aligned CRT (corrected)\n\n"
+       << "- Bucket mode: " << (config.utc_sessions.empty() ? "local clock" : "minutes from declared UTC session start") << "\n"
        << "- Source: " << source << "\n"
        << "- Multiplier " << config.multiplier << ", tick " << config.tick_size << ", quantity "
        << config.quantity << "\n"

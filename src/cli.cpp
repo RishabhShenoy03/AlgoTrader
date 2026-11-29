@@ -182,6 +182,8 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
         throw std::invalid_argument("crt-clock runs one instrument");
 
     CrtClockConfig config;
+    if (args.contains("--utc-session-schedule") && !args.contains("--buckets"))
+        throw std::invalid_argument("UTC session mode requires explicit session-relative --buckets");
     const auto buckets = value("--buckets", "570:240,810:240");
     std::stringstream bs(buckets);
     std::string item;
@@ -224,6 +226,24 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
                 throw std::invalid_argument("invalid session minute");
             config.session_windows.push_back({date, first, last});
         }
+    }
+    if (args.contains("--utc-session-schedule")) {
+        const auto path = value("--utc-session-schedule");
+        std::ifstream in(path);
+        if (!in.is_open()) throw std::runtime_error("cannot open UTC session schedule: " + path);
+        std::string line;
+        if (!std::getline(in, line) || line != "session_id,start_utc,end_utc")
+            throw std::invalid_argument("UTC session schedule needs session_id,start_utc,end_utc header");
+        while (std::getline(in, line)) {
+            std::stringstream row(line);
+            std::string id, start, end, extra;
+            if (!std::getline(row, id, ',') || !std::getline(row, start, ',') ||
+                !std::getline(row, end, ',') || std::getline(row, extra, ',') ||
+                id.empty() || start.empty() || end.empty())
+                throw std::invalid_argument("invalid UTC session schedule row");
+            config.utc_sessions.push_back({id, start, end});
+        }
+        if (config.utc_sessions.empty()) throw std::invalid_argument("empty UTC session schedule");
     }
 
     std::vector<Bar> bars;
@@ -699,7 +719,7 @@ int main(int argc, char **argv) {
                                                "--ledger",        "--limit-band-bps", "--execute",
                                                "--range-bars", "--max-hold-bars", "--symbol",
                                                "--sec-type", "--expiry", "--exchange",
-                                               "--buckets", "--max-hold-hours", "--cutoff", "--hold-within-session", "--session-schedule",
+                                               "--buckets", "--max-hold-hours", "--cutoff", "--hold-within-session", "--session-schedule", "--utc-session-schedule",
                                                "--wait-until-close", "--extended-hours", "--range-bars", "--max-hold-bars",
                                                "--long-only", "--symbol", "--sec-type", "--expiry",
                                                "--exchange"};

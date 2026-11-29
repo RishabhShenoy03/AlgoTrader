@@ -155,6 +155,104 @@ void test_nonadjacent_same_day_buckets_rejected() {
     check(r.ok && r.candles.size() == 2, "non-adjacent fixture has two complete candles");
     check(r.pairs_examined == 0 && r.trades.empty(), "same-day buckets with a gap are not paired");
 }
+
+std::vector<algo::Bar> overnight_fixture() {
+    std::vector<algo::Bar> b;
+    // 22:00 ET to 02:00 ET, then 02:00 to 06:00 ET (January = UTC-5).
+    add_bucket(b, "2026-01-06", 3, 0, 105, 110, 100, 106);
+    add_bucket(b, "2026-01-06", 7, 0, 104, 106, 101, 103, 15);
+    b.push_back(mk(stamp("2026-01-06", 10, 45), 103, 106, 95, 105));
+    b.push_back(mk(stamp("2026-01-06", 11, 0), 104, 105, 103, 104));
+    b.push_back(mk(stamp("2026-01-06", 11, 15), 105, 111, 104, 110));
+    return b;
+}
+
+algo::CrtClockConfig overnight_cfg() {
+    auto c = cfg();
+    c.buckets = {{240, 240}, {480, 240}};
+    c.utc_sessions = {{"jan5", "2026-01-05T23:00:00Z", "2026-01-06T22:00:00Z"}};
+    c.max_hold_hours = 4;
+    return c;
+}
+
+void test_overnight_session_candles_and_hold() {
+    auto b = overnight_fixture();
+    auto c = overnight_cfg();
+    auto r = algo::run_crt_clock(b, c);
+    check(r.ok && r.candles.size() == 2 && r.candles[0].complete && r.candles[1].complete,
+          "22 ET candle crosses midnight and both candles are complete");
+    check(r.pairs_examined == 1 && r.trades.size() == 1,
+          "adjacent candles across local midnight form a valid pair");
+    if (!r.trades.empty())
+        check(r.trades[0].entry_time == "2026-01-06T11:00:00Z",
+              "overnight entry starts after sweep closes");
+
+    c.max_hold_hours = 12; // 11Z + 12h would pass the 22Z session close.
+    r = algo::run_crt_clock(b, c);
+    check(r.ok && r.trades.empty() && r.skipped_session_end == 1,
+          "overnight hold crossing the declared close is skipped");
+
+    c = overnight_cfg();
+    c.cutoff_date = "2026-01-06";
+    r = algo::run_crt_clock(b, c);
+    check(r.ok && r.trades.empty() && r.skipped_cutoff == 1,
+          "cutoff uses signal local date, not the arbitrary session ID");
+
+    c = overnight_cfg();
+    b.erase(b.begin() + 6);
+    r = algo::run_crt_clock(b, c);
+    check(r.ok && r.incomplete_candles == 1 && r.pairs_examined == 0,
+          "missing overnight bar makes its candle incomplete");
+}
+
+void test_utc_session_validation() {
+    auto c = overnight_cfg();
+    auto b = overnight_fixture();
+    c.utc_sessions.push_back({"overlap", "2026-01-06T21:00:00Z", "2026-01-07T20:00:00Z"});
+    check(!algo::run_crt_clock(b, c).ok, "overlapping UTC sessions refused");
+    c = overnight_cfg();
+    c.utc_sessions[0].end_utc = "2026-02-30T22:00:00Z";
+    check(!algo::run_crt_clock(b, c).ok, "invalid calendar date refused");
+    c = overnight_cfg();
+    b.push_back(b.back());
+    check(!algo::run_crt_clock(b, c).ok, "duplicate UTC bars refused");
+    b = overnight_fixture();
+    b.insert(b.begin(), mk("2026-01-05T22:45:00Z", 100, 101, 99, 100));
+    check(!algo::run_crt_clock(b, c).ok, "bars outside declared sessions refused");
+}
+
+void test_session_tail_not_full_four_hours() {
+    auto c = overnight_cfg();
+    c.buckets = {{1200, 240}}; // 14:00 ET start, session ends at 17:00 ET.
+    std::vector<algo::Bar> bars;
+    add_bucket(bars, "2026-01-06", 19, 0, 105, 110, 100, 106, 12);
+    const auto r = algo::run_crt_clock(bars, c);
+    check(r.ok && r.candles.size() == 1 && !r.candles[0].complete &&
+              r.candles[0].bars_seen == 12 && r.candles[0].bars_expected == 16,
+          "three-hour tail is not a complete four-hour candle");
+}
+
+void test_utc_sessions_dst_offsets() {
+    // Explicit UTC opens shift one hour when New York changes from EDT to EST.
+    for (const auto &test : std::vector<std::pair<std::string, std::string>>{
+             {"2026-10-29T22:00:00Z", "2026-10-29"},
+             {"2026-11-02T23:00:00Z", "2026-11-02"}}) {
+        std::string date; int minute = -1;
+        check(algo::et_local_from_utc(test.first, date, minute) && date == test.second && minute == 1080,
+              "declared session open converts to 18:00 ET across DST");
+    }
+    std::vector<algo::Bar> bars;
+    add_bucket(bars, "2026-10-30", 2, 0, 105, 110, 100, 106);
+    add_bucket(bars, "2026-10-30", 6, 0, 105, 109, 101, 106);
+    add_bucket(bars, "2026-11-03", 3, 0, 105, 110, 100, 106);
+    add_bucket(bars, "2026-11-03", 7, 0, 105, 109, 101, 106);
+    auto c = overnight_cfg();
+    c.utc_sessions = {{"edt", "2026-10-29T22:00:00Z", "2026-10-30T21:00:00Z"},
+                      {"est", "2026-11-02T23:00:00Z", "2026-11-03T22:00:00Z"}};
+    const auto r = algo::run_crt_clock(bars, c);
+    check(r.ok && r.candles.size() == 4 && r.pairs_examined == 2,
+          "session-relative candles align across DST and never pair across sessions");
+}
 void test_close_above_range_high_is_not_bullish() {
     auto b = bullish_fixture();
     // Replace the sweep bar: sweeps the low but closes ABOVE the range high (110).
@@ -371,6 +469,10 @@ int main() {
     test_missing_full_session_does_not_pair();
     test_cross_session_pair_rejected();
     test_nonadjacent_same_day_buckets_rejected();
+    test_overnight_session_candles_and_hold();
+    test_utc_session_validation();
+    test_session_tail_not_full_four_hours();
+    test_utc_sessions_dst_offsets();
     test_close_above_range_high_is_not_bullish();
     test_close_below_range_low_is_not_bearish();
     test_equality_is_not_inside();
