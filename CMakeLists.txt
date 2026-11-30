@@ -12,7 +12,7 @@ add_library(event_core
     src/OrderManager.cpp src/FillProcessor.cpp src/RiskManager.cpp
     src/PerformanceReport.cpp src/Backtester.cpp src/EventJournal.cpp
     src/TradingApp.cpp src/IbkrBroker.cpp src/DailySignal.cpp src/CrtBacktest.cpp src/CrtClock.cpp src/DailyLedger.cpp
-    src/TradingCalendar.cpp src/Execution.cpp src/ExternalBaseline.cpp)
+    src/TradingCalendar.cpp src/Execution.cpp src/ExternalBaseline.cpp src/PriceSource.cpp)
 target_include_directories(event_core PUBLIC include)
 target_compile_options(event_core PRIVATE -Wall -Wextra -Wpedantic)
 if(ALGO_SANITIZERS)
@@ -28,6 +28,8 @@ add_executable(paper_smoke tools/paper_smoke.cpp)
 target_link_libraries(paper_smoke PRIVATE event_core)
 add_executable(paper_baseline tools/paper_baseline.cpp)
 target_link_libraries(paper_baseline PRIVATE event_core)
+add_executable(paper_recover tools/paper_recover.cpp)
+target_link_libraries(paper_recover PRIVATE event_core)
 add_executable(mainmain src/main.cpp)
 target_link_libraries(mainmain PRIVATE event_core)
 add_executable(algotrader src/cli.cpp)

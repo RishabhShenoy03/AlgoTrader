@@ -278,7 +278,10 @@ void ExecutionEngine::replay() {
     }
     if (unresolved) {
         halted_ = true;
-        halt_reason_ = "unresolved order from a previous session; reconcile before trading";
+        // Keep an operator's persisted kill reason: it explains why the session stopped in
+        // the first place, and quarantine explains why it cannot simply resume.
+        const std::string tail = "unresolved order from a previous session; reconcile before trading";
+        halt_reason_ = halt_reason_.empty() ? tail : halt_reason_ + "; " + tail;
     }
 }
 
@@ -348,6 +351,16 @@ bool ExecutionEngine::healthy() const {
 
 ExecCheck ExecutionEngine::check(const Order &intent, double price, bool price_fresh,
                                  std::int64_t now_s) const {
+    // Legacy form: "fresh" means a delayed-grade mark taken now. Callers that know the real
+    // provenance use the PriceMark overload, which can refuse a close or an operator mark.
+    return check(intent,
+                 PriceMark{price, price_fresh ? PriceSource::Delayed : PriceSource::Missing, now_s},
+                 now_s);
+}
+
+ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
+                                 std::int64_t now_s) const {
+    const double price = mark.price;
     ExecCheck out;
     out.trading_day = current_day_.empty() ? trading_day_key(now_s) : current_day_;
     out.realized_today = realized_today(now_s);
@@ -369,12 +382,17 @@ ExecCheck ExecutionEngine::check(const Order &intent, double price, bool price_f
     out.baseline_loaded = external_.has_value();
     out.external_position = external_position(intent.ticker);
     out.external_notional = external_notional();
+    out.external_notional_bound = external_notional_bound();
+    out.external_marks = external_marks();
     out.cash = cash_;
     out.cash_known = cash_known_;
+    out.price_source = mark.source;
+    out.price_uncertainty = price_uncertainty(mark, limits_.price_policy);
     if (halted_)
         return block("halted: " + halt_reason_);
-    if (!std::isfinite(price) || price <= 0 || !price_fresh)
-        return block("stale or invalid price");
+    if (auto problem = price_problem(mark, now_s, limits_.price_policy, true /*for_order*/);
+        !problem.empty())
+        return block(problem);
     if (!std::isfinite(out.notional) || out.notional > limits_.max_order_notional)
         return block("order notional limit");
     if (outstanding_exceeded())
@@ -401,7 +419,7 @@ ExecCheck ExecutionEngine::check(const Order &intent, double price, bool price_f
     out.gross_after = managed_gross() + out.notional;
     if (limits_.max_gross_notional > 0 && out.gross_after > limits_.max_gross_notional + 1e-9)
         return block("strategy gross exposure limit");
-    out.account_gross_after = out.gross_after + external_notional();
+    out.account_gross_after = out.gross_after + out.external_notional_bound;
     if (limits_.max_account_gross_notional > 0 &&
         out.account_gross_after > limits_.max_account_gross_notional + 1e-9)
         return block("account gross exposure limit (includes external holdings)");
@@ -423,6 +441,11 @@ ExecCheck ExecutionEngine::check(const Order &intent, double price, bool price_f
 }
 
 ExecResult ExecutionEngine::submit(Order intent, double price, bool price_fresh, std::int64_t now_s) {
+    return submit(std::move(intent),
+                  PriceMark{price, price_fresh ? PriceSource::Delayed : PriceSource::Missing, now_s}, now_s);
+}
+
+ExecResult ExecutionEngine::submit(Order intent, const PriceMark &mark, std::int64_t now_s) {
     block_reason_.clear();
     if (!opened_)
         throw std::logic_error("execution engine not opened");
@@ -437,7 +460,7 @@ ExecResult ExecutionEngine::submit(Order intent, double price, bool price_fresh,
     if (orders_.contains(intent.client_key))
         return ExecResult::Duplicate;
     roll_day(now_s);
-    const auto verdict = check(intent, price, price_fresh, now_s);
+    const auto verdict = check(intent, mark, now_s);
     if (!verdict.allowed) {
         block_reason_ = verdict.reason;
         return ExecResult::Blocked;
@@ -687,6 +710,23 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
         }
     }
 
+    // A baseline mark that cannot be priced under the policy would make account exposure a
+    // guess, so it is not reconcilable evidence.
+    if (external_) {
+        for (const auto &h : external_->holdings) {
+            PriceMark mark{h.mark_price, price_source_from_string(h.mark_source), h.mark_s};
+            std::string problem = price_problem(mark, now_s, limits_.price_policy, false);
+            if (problem.empty() && limits_.max_external_mark_age_s > 0 &&
+                now_s - h.mark_s > limits_.max_external_mark_age_s)
+                problem = "mark is older than " + std::to_string(limits_.max_external_mark_age_s / 86400) +
+                          " days";
+            if (!problem.empty()) {
+                fail_closed("external holding " + h.symbol + " has no usable mark: " + problem);
+                throw std::runtime_error("external baseline mark is not usable");
+            }
+        }
+    }
+
     // Broker positions must equal managed (journaled) + explicitly approved external,
     // contract by contract. Anything else - a new holding, a changed quantity, a vanished
     // one - stops the engine until a human explains it.
@@ -811,6 +851,30 @@ double ExecutionEngine::external_notional() const {
     return total;
 }
 
+double ExecutionEngine::external_notional_bound() const {
+    if (!external_)
+        return 0.0;
+    double total = 0;
+    for (const auto &h : external_->holdings) {
+        PriceMark mark{h.mark_price, price_source_from_string(h.mark_source), h.mark_s};
+        total += std::abs(h.quantity) * h.mark_price * h.multiplier *
+                 (1.0 + price_uncertainty(mark, limits_.price_policy));
+    }
+    return total;
+}
+
+std::string ExecutionEngine::external_marks() const {
+    if (!external_)
+        return {};
+    std::string out;
+    for (const auto &h : external_->holdings) {
+        if (!out.empty())
+            out += ", ";
+        out += h.symbol + " " + h.mark_source + " " + std::to_string(h.mark_price);
+    }
+    return out;
+}
+
 double ExecutionEngine::managed_gross() const {
     double gross = 0;
     for (const auto &[ticker, pos] : book_)
@@ -818,7 +882,7 @@ double ExecutionEngine::managed_gross() const {
     return gross;
 }
 
-double ExecutionEngine::account_gross() const { return managed_gross() + external_notional(); }
+double ExecutionEngine::account_gross() const { return managed_gross() + external_notional_bound(); }
 
 double ExecutionEngine::position(std::uint64_t ticker) const {
     auto it = book_.find(ticker);

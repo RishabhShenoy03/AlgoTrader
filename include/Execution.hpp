@@ -2,6 +2,7 @@
 #include "Broker.hpp"
 #include "EventJournal.hpp"
 #include "ExternalBaseline.hpp"
+#include "PriceSource.hpp"
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -56,6 +57,9 @@ struct ExecLimits {
     double min_cash_buffer{0};
     // 0 disables. An old baseline describes holdings that may since have changed hands.
     std::int64_t max_external_baseline_age_s{14 * 86400};
+    // Freshness rules for every mark, including the ones in an external baseline.
+    PricePolicy price_policy{};
+    std::int64_t max_external_mark_age_s{7 * 86400}; // a close older than a week is not a mark
     int ack_timeout_s{30};
     int cancel_timeout_s{30};
 };
@@ -95,6 +99,12 @@ struct ExecCheck {
     double account_gross_after{};
     double cash{};
     bool cash_known{};
+    PriceSource price_source{PriceSource::Missing};
+    double price_uncertainty{};        // fraction applied to the order's own mark
+    // External holdings are widened by their mark's uncertainty before they consume limits,
+    // so a day-old close cannot understate the account's exposure.
+    double external_notional_bound{};
+    std::string external_marks;        // human-readable provenance, e.g. "AAPL close 2d"
 };
 
 // Durable, restart-safe paper order lifecycle over any Broker implementation.
@@ -130,6 +140,10 @@ class ExecutionEngine {
 
     ExecCheck check(const Order &intent, double price, bool price_fresh, std::int64_t now_s) const;
     ExecResult submit(Order intent, double price, bool price_fresh, std::int64_t now_s);
+    // Source-aware variants: the only ones that can refuse a stale close or an old
+    // operator mark used as if it were a current quote.
+    ExecCheck check(const Order &intent, const PriceMark &mark, std::int64_t now_s) const;
+    ExecResult submit(Order intent, const PriceMark &mark, std::int64_t now_s);
     void cancel(const std::string &client_key, std::int64_t now_s);
 
     // Broker callback adapters.
@@ -151,7 +165,9 @@ class ExecutionEngine {
     const std::optional<ExternalBaseline> &external_baseline() const noexcept { return external_; }
     // Approved external quantity and exposure (0 when no baseline).
     double external_position(std::uint64_t ticker) const;
-    double external_notional() const;
+    double external_notional() const;       // at the recorded mark
+    double external_notional_bound() const; // widened by each mark's uncertainty
+    std::string external_marks() const;
     // Strategy-owned exposure and the account total that includes external holdings.
     double managed_gross() const;
     double account_gross() const;

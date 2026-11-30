@@ -1,5 +1,6 @@
 // Deterministic paper-execution tests: scripted broker events, no sockets, no orders.
 #include "Execution.hpp"
+#include "PriceSource.hpp"
 #include "Instrument.hpp"
 #include <cmath>
 #include <filesystem>
@@ -1414,7 +1415,11 @@ void test_external_contribues_to_account_exposure() {
     BrokerSnapshot s = snapshot("DU111");
     add_aapl(s, 1000);
     engine.reconcile(s, kMonEarly);
-    check(std::abs(engine.account_gross() - 345600) < 1e-6, "account gross includes external holdings");
+    // External exposure is widened by the mark's uncertainty (a delayed mark here), so the
+    // account number is a bound, not a point estimate.
+    check(engine.account_gross() >= 345600 - 1e-6, "account gross includes external holdings");
+    check(engine.account_gross() <= 345600 * 1.0026, "the bound stays within the stated uncertainty (" +
+                                                         std::to_string(engine.account_gross()) + ")");
     check(std::abs(engine.managed_gross()) < 1e-9, "strategy gross excludes external holdings");
 
     const auto verdict = engine.check(buy(1, 4000), 4000, true, kMonEarly); // 400,000 notional
@@ -1507,6 +1512,159 @@ void test_baseline_is_journaled() {
     check(text.find("exec_baseline") != std::string::npos, "the reconciliation journals the baseline it used");
 }
 
+// ------------------------------------------------- price sources and uncertainty
+
+void test_price_source_policy() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    engine.reconcile(snapshot("DU111"), kMonEarly);
+    const Order o = buy(1, 4000);
+
+    check(engine.check(o, PriceMark{4000, PriceSource::Live, kMonEarly}, kMonEarly).allowed,
+          "a live quote prices an order");
+    check(engine.check(o, PriceMark{4000, PriceSource::Delayed, kMonEarly}, kMonEarly).allowed,
+          "a fresh delayed quote prices an order");
+
+    const auto close = engine.check(o, PriceMark{4000, PriceSource::Close, kMonEarly - 3600}, kMonEarly);
+    check(!close.allowed, "a daily close cannot price a new order");
+    check(close.reason.find("not a current quote") != std::string::npos, "reason: " + close.reason);
+
+    const auto manual = engine.check(o, PriceMark{4000, PriceSource::Operator, kMonEarly}, kMonEarly);
+    check(!manual.allowed, "an operator mark cannot price a new order");
+
+    const auto missing = engine.check(o, PriceMark{0, PriceSource::Missing, 0}, kMonEarly);
+    check(!missing.allowed, "no price blocks the order");
+    check(missing.reason.find("no usable market price") != std::string::npos, "reason: " + missing.reason);
+
+    const auto stale = engine.check(o, PriceMark{4000, PriceSource::Delayed, kMonEarly - 4000}, kMonEarly);
+    check(!stale.allowed, "a delayed quote past the policy age is refused");
+    check(stale.reason.find("old") != std::string::npos, "reason names the age: " + stale.reason);
+
+    const auto live_stale = engine.check(o, PriceMark{4000, PriceSource::Live, kMonEarly - 120}, kMonEarly);
+    check(!live_stale.allowed, "a live quote older than the live limit is refused");
+
+    auto relaxed = limits_for("DU111");
+    relaxed.price_policy.allow_non_live_order_price = true;
+    ExecutionEngine lenient(broker, journal, relaxed, "DU111");
+    lenient.set_clock([&] { return kMonEarly; });
+    lenient.open();
+    lenient.reconcile(snapshot("DU111"), kMonEarly);
+    check(lenient.check(o, PriceMark{4000, PriceSource::Close, kMonEarly - 3600}, kMonEarly).allowed,
+          "the switch is explicit: with it on, a close may price an order");
+}
+
+void test_external_mark_staleness_blocks() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    auto stale = aapl_holding(1, 345.6);
+    stale.mark_source = "close";
+    stale.mark_s = kMonEarly - 30 * 86400; // a month-old close
+    engine.set_external_baseline(approved("DU111", {stale}));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    bool threw = false;
+    try {
+        engine.reconcile(s, kMonEarly);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a month-old daily close cannot act as a mark");
+    check(engine.halted(), "engine halts on the unusable external mark");
+
+    // A week-old close is inside the policy and reconciles, but it widens the exposure bound.
+    TempDir dir2;
+    FakeBroker broker2;
+    EventJournal journal2(dir2.journal());
+    ExecutionEngine fresh(broker2, journal2, limits_for("DU111"), "DU111");
+    auto recent = aapl_holding(1, 345.6);
+    recent.mark_source = "close";
+    recent.mark_s = kMonEarly - 2 * 86400;
+    fresh.set_external_baseline(approved("DU111", {recent}));
+    fresh.open();
+    BrokerSnapshot s2 = snapshot("DU111");
+    add_aapl(s2);
+    fresh.reconcile(s2, kMonEarly);
+    check(!fresh.halted(), "a two-day-old close is usable as a mark");
+    check(fresh.external_notional_bound() > fresh.external_notional(),
+          "a close widens the exposure bound beyond its point value");
+}
+
+void test_fill_after_cancel_request() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    engine.reconcile(snapshot("DU111"), kMonEarly);
+    broker.on_submit = [&](const Order &o) { broker.ack(o); };
+    check(engine.submit(buy(1, 4000), 4000, true, kMonEarly + 1) == ExecResult::Submitted, "accepted");
+
+    engine.cancel("paper-1", kMonEarly + 2);
+    check(engine.find("paper-1")->status == ExecStatus::CancelPending, "cancel pending, not cancelled");
+
+    // The fill lands after the cancel request: the order filled, the request did not win.
+    broker.fill(engine.find("paper-1")->order, "exec-cancel-race", 1, 4000);
+    check(engine.find("paper-1")->status == ExecStatus::Filled,
+          "a fill after a cancel request is recorded as a fill");
+    check(std::abs(engine.position(1) - 1) < 1e-9, "the position is booked");
+    check(engine.find("paper-1")->filled == 1, "filled quantity recorded once");
+}
+
+void test_disconnect_during_cancel() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    engine.reconcile(snapshot("DU111"), kMonEarly);
+    broker.on_submit = [&](const Order &o) { broker.ack(o); };
+    engine.submit(buy(1, 4000), 4000, true, kMonEarly + 1);
+
+    broker.throw_on_cancel = true;
+    engine.cancel("paper-1", kMonEarly + 2);
+    check(engine.find("paper-1")->status == ExecStatus::Quarantined,
+          "a cancel that raises leaves the order quarantined, not cancelled");
+    check(engine.halted(), "the engine halts instead of guessing");
+    check(engine.halt_reason().find("cancel outcome unknown") != std::string::npos,
+          "reason names the unknown cancel: " + engine.halt_reason());
+    check(!engine.check(buy(1, 4000), 4000, true, kMonEarly + 3).allowed,
+          "no new submissions while the cancel outcome is unknown");
+}
+
+void test_kill_switch_mid_lifecycle() {
+    TempDir dir;
+    {
+        FakeBroker broker;
+        EventJournal journal(dir.journal());
+        ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+        engine.open();
+        engine.reconcile(snapshot("DU111"), kMonEarly);
+        broker.on_submit = [&](const Order &o) { broker.ack(o); };
+        engine.submit(buy(1, 4000), 4000, true, kMonEarly + 1);
+
+        engine.kill("operator halt");
+        check(engine.halted(), "kill switch halts");
+        check(engine.find("paper-1")->status == ExecStatus::Acknowledged,
+              "the working order keeps its real state; it is not cancelled or forgotten");
+        check(!engine.check(buy(1, 4000), 4000, true, kMonEarly + 2).allowed, "new orders blocked");
+    } // release the journal lock before simulating the restart
+
+    // Restart: the halt is durable, and the working order is quarantined until reconciled.
+    FakeBroker broker2;
+    EventJournal journal2(dir.journal());
+    ExecutionEngine restarted(broker2, journal2, limits_for("DU111"), "DU111");
+    restarted.open();
+    check(restarted.halted(), "the kill switch survives a restart");
+    check(restarted.halt_reason().find("operator halt") != std::string::npos,
+          "the persisted reason is restored: " + restarted.halt_reason());
+}
+
 int main() {
     run("full_fill_round_trip", test_full_fill_round_trip);
     run("partial_fills", test_partial_fills);
@@ -1554,6 +1712,11 @@ int main() {
     run("position_cap", test_external_does_not_extend_position_cap);
     run("cash_coverage", test_cash_coverage_gate);
     run("baseline_journaled", test_baseline_is_journaled);
+    run("price_sources", test_price_source_policy);
+    run("external_mark_age", test_external_mark_staleness_blocks);
+    run("fill_after_cancel", test_fill_after_cancel_request);
+    run("disconnect_cancel", test_disconnect_during_cancel);
+    run("kill_mid_lifecycle", test_kill_switch_mid_lifecycle);
 
     if (failures) {
         std::cerr << failures << " execution check(s) failed (" << checks << " run)\n";

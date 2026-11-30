@@ -493,8 +493,9 @@ void IbkrBroker::unsubscribe(std::uint64_t id) {
 }
 IbkrQuote IbkrBroker::quote(std::uint64_t id, int type) {
     auto &p = *impl_;
-    if (!p.config.read_only)
-        throw std::runtime_error("watchlist quote diagnostics require read-only mode");
+    if (!p.config.read_only && !p.config.allow_quotes)
+        throw std::runtime_error("watchlist quote diagnostics require read-only mode "
+                                 "(or IbkrConfig::allow_quotes)");
     if (!ready() || type < 1 || type > 4)
         throw std::invalid_argument("quote requires synchronization and market-data-type 1..4");
     const auto &contract = p.contracts.at(id);

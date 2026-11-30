@@ -31,6 +31,9 @@ struct IbkrConfig {
     // Data-only sessions (historical pulls) must not fail because the account holds an
     // instrument that is not in this run's catalogue.
     bool data_only{false};
+    // A market-data request places no order, so an order-capable session may still read a
+    // quote - but only when the caller asks for it explicitly.
+    bool allow_quotes{false};
 };
 // Built with official SDK when ALGO_WITH_IBKR=ON. No SDK types escape this header.
 class IbkrBroker : public Broker {

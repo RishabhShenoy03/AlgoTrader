@@ -9,6 +9,7 @@
 #include "ExternalBaseline.hpp"
 #include "IbkrBroker.hpp"
 #include "Instrument.hpp"
+#include "PriceSource.hpp"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -70,6 +71,141 @@ std::string sec_type(AssetClass a) {
     return "STK";
 }
 
+// Read-only audit of a proposal (or an approved baseline) against the live account.
+int verify(int argc, char **argv) {
+    const std::string account = arg_value(argc, argv, "--account");
+    const std::string from = arg_value(argc, argv, "--from");
+    const std::string instruments_arg = arg_value(argc, argv, "--instruments");
+    const std::string journal_path = arg_value(argc, argv, "--journal");
+    const int port = std::stoi(arg_value(argc, argv, "--port", "0"));
+    const int timeout = std::stoi(arg_value(argc, argv, "--timeout", "20"));
+    const std::string currency = arg_value(argc, argv, "--currency", "USD");
+    if (account.empty() || from.empty())
+        throw std::invalid_argument("--verify needs --account and --from FILE");
+
+    std::ifstream in(from);
+    if (!in)
+        throw std::runtime_error("cannot read " + from);
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    ExternalBaseline b = parse_baseline_text(buffer.str());
+    std::cout << "=== baseline verification (read-only) ===\n";
+    line("file", from);
+    line("account", masked_account(account));
+    line("checksum", "valid (" + b.checksum + ")");
+    line("fingerprint matches", b.account_fingerprint == account_fingerprint(account) ? "yes" : "NO");
+    line("state", b.updated_s > 0 ? "approved at " + std::to_string(b.updated_s) : "unapproved proposal");
+    line("holdings", std::to_string(b.holdings.size()));
+    for (const auto &h : b.holdings) {
+        PriceMark mark{h.mark_price, price_source_from_string(h.mark_source), h.mark_s};
+        line("  " + h.symbol, money(h.quantity) + " @ " + money(h.mark_price) + " (" + h.mark_source +
+                                  ", con_id " + std::to_string(h.con_id) + ")");
+        const auto problem = price_problem(mark, now_s(), PricePolicy{}, false);
+        line("    mark", problem.empty() ? "usable as a mark" : "NOT usable: " + problem);
+    }
+    if (b.account_fingerprint != account_fingerprint(account)) {
+        std::cout << "\nverdict: FOREIGN - this file belongs to another account\n";
+        return 3;
+    }
+
+    if (port == 0 || instruments_arg.empty())
+        return 0;
+
+    std::vector<Instrument> catalogue;
+    {
+        std::istringstream files(instruments_arg);
+        std::string file;
+        while (std::getline(files, file, ',')) {
+            if (file.empty())
+                continue;
+            for (const auto &i : load_instruments(file))
+                catalogue.push_back(i);
+        }
+    }
+    IbkrConfig config{arg_value(argc, argv, "--host", "127.0.0.1"), port,
+                      std::stoi(arg_value(argc, argv, "--client-id", "98")), account, true, currency,
+                      timeout, 30};
+    IbkrBroker broker(config);
+    for (const auto &i : catalogue)
+        broker.add_instrument(i);
+    BrokerSnapshot snapshot;
+    bool ready = false;
+    broker.set_callbacks({.on_snapshot = [&](const BrokerSnapshot &s) {
+                              if (s.complete) {
+                                  snapshot = s;
+                                  ready = true;
+                              }
+                          },
+                          .on_error = [](const std::string &e) { std::cerr << "IBKR error: " << e << "\n"; }});
+    broker.connect();
+    broker.request_snapshot();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout);
+    while (std::chrono::steady_clock::now() < deadline && !ready)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (!ready) {
+        std::cout << "\nverdict: UNVERIFIED - no complete broker snapshot\n";
+        return 3;
+    }
+
+    bool ok = true;
+    for (const auto &h : b.holdings) {
+        const auto pos_it = snapshot.positions.find(h.ticker);
+        const double qty = pos_it == snapshot.positions.end() ? 0.0 : pos_it->second;
+        const auto meta_it = snapshot.position_meta.find(h.ticker);
+        std::string problems;
+        if (std::abs(qty - h.quantity) > 1e-9)
+            problems += "quantity broker " + money(qty) + " vs baseline " + money(h.quantity) + "; ";
+        if (meta_it == snapshot.position_meta.end())
+            problems += "no broker metadata for ticker " + std::to_string(h.ticker) + "; ";
+        else {
+            if (meta_it->second.con_id != h.con_id)
+                problems += "con_id mismatch; ";
+            if (std::abs(meta_it->second.multiplier - h.multiplier) > 1e-9)
+                problems += "multiplier mismatch; ";
+        }
+        line("matches broker", h.symbol + ": " + (problems.empty() ? "yes" : "NO - " + problems));
+        ok = ok && problems.empty();
+    }
+    for (const auto &[ticker, qty] : snapshot.positions) {
+        if (std::abs(qty) < 1e-9 || b.by_ticker(ticker))
+            continue;
+        line("uncovered", "ticker " + std::to_string(ticker) + " qty " + money(qty) +
+                              " is in no baseline entry");
+        ok = false;
+    }
+    if (!snapshot.open_orders.empty()) {
+        line("working orders", std::to_string(snapshot.open_orders.size()) +
+                                   " present: approving now would mix live orders with a "
+                                   "fresh baseline");
+        ok = false;
+    }
+    if (!snapshot.unknown_positions.empty()) {
+        for (const auto &[con_id, qty] : snapshot.unknown_positions)
+            line("UNMAPPED", "con_id " + std::to_string(con_id) + " qty " + money(qty));
+        ok = false;
+    }
+    // Approving must never relabel inventory the journal already owns.
+    if (!journal_path.empty() && std::filesystem::exists(journal_path) && !ok)
+        ; // reported above
+    if (!journal_path.empty() && std::filesystem::exists(journal_path)) {
+        for (const auto &h : b.holdings) {
+            std::ifstream j(journal_path);
+            std::stringstream text;
+            text << j.rdbuf();
+            if (text.str().find("exec_fill") != std::string::npos)
+                std::cout << "  note: the journal contains fills; confirm " << h.symbol
+                          << " was not opened by this engine before approving\n";
+            break;
+        }
+    }
+
+    std::cout << "\nverdict: " << (ok ? "MATCHES the broker; safe to approve deliberately"
+                                      : "DOES NOT MATCH; do not approve until resolved")
+              << "\n";
+    broker.disconnect();
+    return ok ? 0 : 3;
+}
+
 int approve(int argc, char **argv) {
     const std::string account = arg_value(argc, argv, "--account");
     const std::string from = arg_value(argc, argv, "--from");
@@ -127,13 +263,16 @@ int main(int argc, char **argv) {
 
         if (has_flag(argc, argv, "--approve"))
             return approve(argc, argv);
+        if (has_flag(argc, argv, "--verify"))
+            return verify(argc, argv);
 
         if (account.empty() || instruments_arg.empty() || port == 0)
             throw std::invalid_argument(
                 "usage:\n"
                 "  paper_baseline --account DU... --instruments a.csv[,b.csv] --port 4002 [--preview]\n"
                 "  paper_baseline --account DU... --approve --from PROPOSAL --note \"why\" "
-                "--confirm-account DU...");
+                "--confirm-account DU...\n"
+                "  paper_baseline --account DU... --verify --from FILE [--instruments a.csv] --port 4002");
 
         std::vector<Instrument> catalogue;
         {
@@ -148,6 +287,23 @@ int main(int argc, char **argv) {
         }
         if (catalogue.empty())
             throw std::runtime_error("no instruments loaded");
+
+        std::map<std::string, double> operator_marks;
+        {
+            std::istringstream marks(arg_value(argc, argv, "--operator-mark"));
+            std::string item;
+            while (std::getline(marks, item, ',')) {
+                if (item.empty())
+                    continue;
+                const auto eq = item.find('=');
+                if (eq == std::string::npos)
+                    throw std::invalid_argument("--operator-mark wants SYMBOL=PRICE, got " + item);
+                const double price = std::stod(item.substr(eq + 1));
+                if (!(price > 0))
+                    throw std::invalid_argument("--operator-mark price must be positive");
+                operator_marks[item.substr(0, eq)] = price;
+            }
+        }
 
         IbkrConfig config{host, port, client_id, account, true /* read_only */, currency, timeout, 30};
         IbkrBroker broker(config);
@@ -226,7 +382,7 @@ int main(int argc, char **argv) {
                     throw std::runtime_error("no two-sided quote");
                 h.mark_price = (*quote.bid + *quote.ask) / 2;
                 h.mark_s = now_s();
-                h.mark_source = "quote";
+                h.mark_source = quote.market_data_type == 1 ? "live" : "delayed";
             } catch (const std::exception &quote_error) {
                 try {
                     // A failed quote request leaves the adapter's request ids in an odd
@@ -252,8 +408,23 @@ int main(int argc, char **argv) {
                               << "; using the " << bar.date << " daily close instead)\n";
                 } catch (const std::exception &bar_error) {
                     line("NO PRICE", h.symbol + ": " + quote_error.what() + " / " + bar_error.what());
-                    throw std::runtime_error("cannot price " + h.symbol +
-                                             "; exposure would be a guess, so no proposal was written");
+                    // Last resort: an explicit operator mark, timestamped and labelled so
+                    // the engine widens exposure by the operator uncertainty.
+                    if (auto it = operator_marks.find(h.symbol); it != operator_marks.end()) {
+                        h.mark_price = it->second;
+                        h.mark_s = now_s();
+                        h.mark_source = "operator";
+                        std::cout << "  (" << h.symbol << ": no broker price; using the operator mark "
+                                  << money(it->second) << ", uncertainty "
+                                  << price_uncertainty(PriceMark{h.mark_price, PriceSource::Operator, h.mark_s},
+                                                       PricePolicy{}) * 10000
+                                  << " bps)\n";
+                    } else {
+                        throw std::runtime_error("cannot price " + h.symbol +
+                                                 "; exposure would be a guess, so no proposal was "
+                                                 "written (pass --operator-mark SYMBOL=PRICE if you "
+                                                 "accept a labelled manual mark)");
+                    }
                 }
             }
             h.verified_s = now_s();

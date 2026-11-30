@@ -12,9 +12,11 @@
 #include "IbkrBroker.hpp"
 #include "ExternalBaseline.hpp"
 #include "Instrument.hpp"
+#include "PriceSource.hpp"
 #include <chrono>
 #include <csignal>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <optional>
@@ -299,7 +301,8 @@ int main(int argc, char **argv) {
 
         double mid = 0;
         bool quote_ok = false;
-        if (!armed) {
+        PriceMark order_mark{}; // Missing until a quote arrives
+        {
             try {
                 const auto quote = broker.quote(instrument.ticker, 3); // delayed, read-only
                 line("bid / ask (delayed)", (quote.bid ? money(*quote.bid) : "—") + " / " +
@@ -309,17 +312,22 @@ int main(int argc, char **argv) {
                     const double spread = *quote.ask - *quote.bid;
                     line("spread", money(spread) + " = " + money(spread / mid * 10000) + " bps (delayed)");
                     line("limit vs mid", money((o.limit_price - mid) / mid * 100) + " %");
+                    order_mark = PriceMark{mid, quote.market_data_type == 1 ? PriceSource::Live
+                                                                          : PriceSource::Delayed,
+                                           now_s()};
                     quote_ok = true;
                 }
             } catch (const std::exception &e) {
                 line("quote", std::string("unavailable: ") + e.what());
             }
-        } else {
-            line("quote", "skipped in an order-capable session (delayed quotes need read-only)");
-            quote_ok = true; // freshness is asserted by the operator for a resting limit
+        }
+        if (order_mark.source != PriceSource::Missing) {
+            line("price source", to_string(order_mark.source) + ", age " +
+                                     std::to_string(now_s() - order_mark.as_of_s) + "s, uncertainty " +
+                                     money(price_uncertainty(order_mark, limits.price_policy) * 10000) + " bps");
         }
 
-        const auto verdict = engine.check(intent, mid > 0 ? mid : o.limit_price, true, now_s());
+        const auto verdict = engine.check(intent, order_mark, now_s());
         heading("risk limits (engine, pre-submission)");
         line("max order notional", money(limits.max_order_notional) + " " + o.currency);
         line("max outstanding", std::to_string(limits.max_outstanding_orders));
@@ -331,7 +339,10 @@ int main(int argc, char **argv) {
                                          (limits.max_gross_notional > 0 ? " (cap " + money(limits.max_gross_notional) + ")"
                                                                         : ""));
         line("external exposure", money(verdict.external_notional) + " " + o.currency +
-                                      (verdict.baseline_loaded ? " (approved baseline)" : " (no baseline)"));
+                                      (verdict.baseline_loaded ? " (approved baseline: " + verdict.external_marks + ")"
+                                                               : " (no baseline)"));
+        line("external bound", money(verdict.external_notional_bound) + " " + o.currency +
+                                   " (widened by mark uncertainty)");
         line("account gross after", money(verdict.account_gross_after) + " " + o.currency +
                                         (limits.max_account_gross_notional > 0
                                              ? " (cap " + money(limits.max_account_gross_notional) + ")"
@@ -354,7 +365,8 @@ int main(int argc, char **argv) {
             if (!verdict.allowed)
                 std::cout << "  reason: " << verdict.reason << '\n';
             if (!quote_ok)
-                std::cout << "  reason: no market quote; distance and freshness cannot be judged\n";
+                std::cout << "  reason: no current market price; a close or operator mark cannot price "
+                             "an order\n";
             if (!metadata_ok)
                 std::cout << "  reason: contract not resolved by the broker\n";
             if (!is_tick_aligned(o.limit_price, instrument.tick_size))
@@ -389,7 +401,7 @@ int main(int argc, char **argv) {
             throw std::runtime_error("interrupted before submission");
 
         heading("submit");
-        const auto result = engine.submit(intent, o.limit_price, true, now_s());
+        const auto result = engine.submit(intent, order_mark, now_s());
         line("submit result", to_string(result) + (result == ExecResult::Submitted ? "" : ": " + engine.block_reason()));
         if (result != ExecResult::Submitted) {
             broker.disconnect();
@@ -427,6 +439,18 @@ int main(int argc, char **argv) {
         state = *engine.find(intent.client_key);
         std::cout << "\nRESULT " << intent.client_key << " status=" << to_string(state.status)
                   << " filled=" << state.filled << " avg=" << state.avg_price << " note=" << state.note << '\n';
+        // An uncertain outcome is loud, not a quiet non-zero exit: it is written next to the
+        // journal so it outlives the terminal window.
+        if (!is_terminal(state.status) || engine.halted()) {
+            const auto alert = std::filesystem::path(journal_path).replace_extension(".alert");
+            std::ofstream out(alert, std::ios::app);
+            out << "ALERT " << state.updated_s << " account=" << masked(o.account) << " key="
+                << intent.client_key << " status=" << to_string(state.status) << " filled=" << state.filled
+                << " halt='" << engine.halt_reason() << "'\n";
+            std::cout << "\n*** ATTENTION: order is " << to_string(state.status)
+                      << "; nothing was resent. Reconcile in TWS before any further run. ***\n"
+                      << "*** alert written to " << alert.string() << " ***\n";
+        }
         if (!is_terminal(state.status))
             throw std::runtime_error("run did not reach a terminal state; reconcile in TWS before retrying");
 

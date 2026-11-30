@@ -162,6 +162,30 @@ Where exposure cannot be computed (no mark price, no baseline entry, no snapshot
 engine blocks and says which input is missing. Futures margin stays a local assumption in the
 instrument file - it is never presented as broker-verified margin.
 
+## 4c. Prices: source, age and uncertainty
+
+Every price carries a source, and the source decides what it may be used for.
+
+- **live** - broker streaming top-of-book, usable for 60s.
+- **delayed** - broker delayed feed; usable for 16 minutes total (15-minute nominal lag plus a
+  minute of grace) and widened by 25 bps of uncertainty, because the lag is not contractual.
+- **close** - last daily bar; usable for 5 days to *measure* a holding, never to price a new
+  order.
+- **operator** - typed by a human with a timestamp; usable for a day to measure, never to
+  price a new order.
+- **missing** - blocks.
+
+A close or an operator mark cannot price a new order: sizing a trade from a day-old close is
+exactly the silent assumption the type exists to prevent (`allow_non_live_order_price` exists
+for tests and is off by default). External positions are marked from the baseline and their
+exposure is **widened** by the source's uncertainty before it consumes
+`max_account_gross_notional`, so a stale close cannot understate the account's risk. A mark
+older than `max_external_mark_age_s` (7 days) or outside its source window makes the baseline
+unreconcilable, and the engine halts rather than trade on a guess.
+
+There is no currency conversion: instruments must be in the account currency, enforced by the
+contract gate, so a non-USD instrument is refused rather than converted at an assumed rate.
+
 ## 5. What is NOT guaranteed
 
 - **Not a proof of fills.** A submitted order is not a filled order; nothing here models
@@ -265,6 +289,36 @@ the end means: stop, look in TWS, do not rerun on the same journal.
 journal record that produced it; it is monitored only by reconciliation. Closing it requires a
 separate authorization - `paper_smoke` has no flatten path and will not close, reduce or
 offset anything, including the approved AAPL holding.
+
+## 7b. Unexpected fill: recovery procedure
+
+If the smoke test fills (partly or fully), nothing is retried, offset or flattened. The order
+is identified by its client key and by the journal record that created it.
+
+```sh
+./build/ibkr/paper_recover --account DU******** \
+  --instruments instruments/aapl.inst.csv,instruments/mcl-2027-02.inst.csv \
+  --journal results/paper-smoke/run-<ts>.journal --port 4002
+```
+
+It reports, read-only: every journaled order and its terminal state, realised P&L, the
+managed / external / broker quantity per contract with mismatches flagged, working orders at
+the broker, exposure from the broker's net quantity at the best available mark (naming the
+source, and saying when a position has no usable price), and a numbered action plan. It exits
+non-zero when anything is unresolved and never writes to the journal it reads.
+
+Closing a position is a separate, explicitly authorized run - a limit order through
+`paper_smoke --side sell`, never a market order:
+
+```sh
+./build/ibkr/paper_smoke --instruments <catalogue> --symbol <SYM> --side sell \
+  --quantity <qty> --limit-price <tick-aligned> --execute --enable-orders yes \
+  --confirm-account DU******** --journal <NEW journal>
+```
+
+An uncertain outcome (no acknowledgement, an unconfirmed cancel, a lost connection) writes an
+`.alert` file beside the journal and prints a prominent banner; the journal stays the evidence
+and the session halts rather than looking healthy.
 
 ## 8. Kill switch
 
