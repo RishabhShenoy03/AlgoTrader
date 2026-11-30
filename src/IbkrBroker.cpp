@@ -157,11 +157,13 @@ struct IbkrBroker::Impl : DefaultEWrapper {
         try {
             snapshot.positions[ticker(contract.conId)] = q;
         } catch (const std::exception &) {
+            // Recorded, not discarded. A data-only pull can continue; anything that
+            // reconciles for trading sees this and stops.
+            snapshot.unknown_positions[contract.conId] = q;
             if (!config.data_only)
-                throw;
-            std::cout << "IBKR notice: ignoring position in an instrument outside this "
-                         "catalogue (con_id "
-                      << contract.conId << ")\n";
+                std::cout << "IBKR notice: position in an instrument outside this catalogue "
+                             "(con_id "
+                          << contract.conId << ")\n";
         }
     }
     void positionEnd() override {

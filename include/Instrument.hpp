@@ -23,6 +23,14 @@ struct Instrument {
     long con_id{}; // IBKR-resolved contract identity; required for IBKR mode.
 };
 void validate_instrument(const Instrument &instrument);
+// Stricter gate for anything that will be sent to a broker. Rejects metadata an order
+// depends on when it is missing or inconsistent - a default multiplier of 1 on a future
+// turns a $400,000 contract into a $4,000 risk check, so there is no safe fallback.
+void require_executable_contract(const Instrument &instrument, const std::string &currency,
+                                 const std::string &expected_exchange = "",
+                                 double expected_multiplier = 0);
+// True when price is a whole number of ticks (with a small tolerance).
+bool is_tick_aligned(double price, double tick);
 std::vector<Instrument> load_instruments(const std::string &path);
 bool valid_timestamp(const std::string &value);
 bool valid_quantity(double quantity, double lot);

@@ -1,4 +1,6 @@
 #include "Instrument.hpp"
+#include <cmath>
+#include <stdexcept>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -119,5 +121,54 @@ std::vector<Instrument> load_instruments(const std::string &path) {
     if (out.empty())
         throw std::runtime_error("empty instrument catalogue");
     return out;
+}
+} // namespace algo
+
+namespace algo {
+void require_executable_contract(const Instrument &i, const std::string &currency,
+                                 const std::string &expected_exchange, double expected_multiplier) {
+    auto bad = [&](const std::string &why) {
+        throw std::invalid_argument("contract " + i.symbol + " is not executable: " + why);
+    };
+    if (i.ticker == 0)
+        bad("missing ticker");
+    if (i.symbol.empty())
+        bad("missing symbol");
+    if (!std::isfinite(i.multiplier) || i.multiplier <= 0)
+        bad("multiplier must be a positive finite number");
+    if (!std::isfinite(i.lot_size) || i.lot_size <= 0)
+        bad("lot size must be a positive finite number");
+    if (!std::isfinite(i.tick_size) || i.tick_size <= 0)
+        bad("tick size must be a positive finite number");
+    if (i.currency.empty())
+        bad("missing currency");
+    if (i.currency != currency)
+        bad("currency " + i.currency + " does not match account currency " + currency);
+    if (i.exchange.empty())
+        bad("missing exchange");
+    if (!expected_exchange.empty() && i.exchange != expected_exchange)
+        bad("exchange " + i.exchange + " does not match " + expected_exchange);
+    if (i.asset_class == AssetClass::Future) {
+        if (i.multiplier < 1)
+            bad("futures multiplier below 1 is implausible; check the contract metadata");
+        // The metadata file is hand-written; the broker is the authority. When the caller
+        // resolved the contract, a mismatch is fatal - a default of 1 understates risk 100x.
+        if (expected_multiplier > 0 && std::abs(i.multiplier - expected_multiplier) > 1e-9)
+            bad("multiplier " + std::to_string(i.multiplier) + " does not match the broker's " +
+                std::to_string(expected_multiplier));
+        if (!std::isfinite(i.initial_margin) || i.initial_margin <= 0)
+            bad("futures need a positive initial margin assumption for risk sizing");
+        if (i.expiry.empty())
+            bad("futures need an expiry date");
+        if (i.con_id <= 0)
+            bad("futures need a resolved con_id");
+    }
+}
+
+bool is_tick_aligned(double price, double tick) {
+    if (!std::isfinite(price) || !std::isfinite(tick) || tick <= 0 || price <= 0)
+        return false;
+    const double ticks = price / tick;
+    return std::abs(ticks - std::round(ticks)) < 1e-6;
 }
 } // namespace algo

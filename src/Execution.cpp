@@ -1,6 +1,8 @@
 #include "Execution.hpp"
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <sstream>
@@ -86,6 +88,31 @@ bool is_terminal(ExecStatus s) {
     return s == ExecStatus::Filled || s == ExecStatus::Cancelled || s == ExecStatus::Rejected;
 }
 
+std::string trading_day_key(std::int64_t utc_s) {
+    using namespace std::chrono;
+    // Located once: the tz database is read-only and thread-safe after load.
+    static const time_zone *zone = [] () -> const time_zone * {
+        try {
+            return locate_zone("America/New_York");
+        } catch (const std::exception &) {
+            return nullptr;
+        }
+    }();
+    if (!zone)
+        throw std::runtime_error("timezone database unavailable: cannot define the trading day");
+    const auto local = zone->to_local(sys_seconds{seconds{utc_s}});
+    auto day = floor<days>(local);
+    // CME gold sessions open 18:00 ET; an instant before that belongs to the previous
+    // session's trading day (01:00 ET Tuesday -> Monday).
+    if (local - day < hours(18))
+        day -= days(1);
+    const year_month_day ymd{day};
+    char buffer[16];
+    std::snprintf(buffer, sizeof buffer, "%04d-%02u-%02u", static_cast<int>(ymd.year()),
+                  static_cast<unsigned>(ymd.month()), static_cast<unsigned>(ymd.day()));
+    return buffer;
+}
+
 void require_paper_account(const std::string &account, const std::vector<std::string> &allowed) {
     if (account.empty())
         throw std::invalid_argument("paper execution requires an explicit account id");
@@ -146,6 +173,7 @@ void ExecutionEngine::open() {
 }
 
 void ExecutionEngine::replay() {
+    std::map<std::string, double> booked; // client_key -> quantity from fill records
     for (const auto &r : journal_.replay()) {
         const auto f = split(r.payload);
         if (r.type == "exec_intent") {
@@ -169,8 +197,7 @@ void ExecutionEngine::replay() {
         } else if (r.type == "exec_submitted") {
             if (f.size() != 2)
                 throw std::runtime_error("malformed submit record");
-            auto &o = require(f[0]);
-            o.broker_order_id = broker_id(f[1]); // informational: broker ids reset per session
+            require(f[0]).broker_order_id = broker_id(f[1]);
         } else if (r.type == "exec_status") {
             if (f.size() < 4)
                 throw std::runtime_error("malformed status record");
@@ -183,21 +210,33 @@ void ExecutionEngine::replay() {
         } else if (r.type == "exec_fill") {
             if (f.size() != 5)
                 throw std::runtime_error("malformed fill record");
+            if (by_exec_id_.contains(f[1]))
+                continue; // a duplicate record must never be applied twice
             const auto &o = require(f[0]);
+            const double quantity = number(f[2], "fill quantity");
+            const double price = number(f[3], "fill price");
+            const auto at = static_cast<std::int64_t>(number(r.timestamp, "fill timestamp"));
             by_exec_id_[f[1]] = o.client_key;
-            apply_fill(o.order.ticker, f[4] == "buy" ? Side::Buy : Side::Sell, number(f[2], "fill quantity"),
-                       number(f[3], "fill price"), o.order.multiplier);
+            execution_time_[f[1]] = at;
+            const double realised = apply_fill(o.order.ticker, f[4] == "buy" ? Side::Buy : Side::Sell,
+                                               quantity, price, o.order.multiplier);
+            daily_gross_[trading_day_key(at)] += realised;
+            booked[o.client_key] += quantity;
+            if (auto pending = pending_commission_.find(f[1]); pending != pending_commission_.end()) {
+                daily_fees_[trading_day_key(at)] += pending->second;
+                pending_commission_.erase(pending);
+            }
         } else if (r.type == "exec_commission") {
             if (f.size() != 2)
                 throw std::runtime_error("malformed commission record");
-            commissions_[f[0]] = number(f[1], "commission");
-            commission_total_ = 0;
-            for (const auto &[id, amount] : commissions_)
-                commission_total_ += amount;
+            attribute_commission(f[0], number(f[1], "commission"));
         } else if (r.type == "exec_quarantine") {
             auto &o = require(f[0]);
             o.status = ExecStatus::Quarantined;
             o.note = f.size() > 1 ? f[1] : std::string{};
+        } else if (r.type == "exec_day") {
+            if (!f.empty())
+                current_day_ = f[0];
         } else if (r.type == "exec_kill") {
             halted_ = true;
             halt_reason_ = f.empty() ? "killed" : f[0];
@@ -214,8 +253,20 @@ void ExecutionEngine::replay() {
             o.status = ExecStatus::Quarantined;
             o.note = "state unknown after restart; reconcile before trading";
         }
+        // A status record may claim a fill whose execution record never landed: the
+        // journal is then internally inconsistent and cannot be trusted for accounting.
+        if (std::abs(booked[key] - o.filled) > 1e-9) {
+            o.status = ExecStatus::Quarantined;
+            o.note = "journal reports " + std::to_string(o.filled) + " filled but books " +
+                     std::to_string(booked[key]) + "; manual reconciliation required";
+        }
         if (o.status == ExecStatus::Quarantined)
             unresolved = true;
+    }
+    if (!pending_commission_.empty()) {
+        accounting_incomplete_ = true;
+        halted_ = true;
+        halt_reason_ = "commission recorded for an execution that is not in the journal";
     }
     if (unresolved) {
         halted_ = true;
@@ -266,7 +317,7 @@ void ExecutionEngine::set_state(ExecOrder &o, ExecStatus status, std::int64_t no
 void ExecutionEngine::fail_closed(const std::string &reason) {
     halted_ = true;
     halt_reason_ = reason;
-    journal_.append({0, "0", "exec_kill", clean(reason)});
+    journal_.append({0, std::to_string(clock_()), "exec_kill", clean(reason)});
 }
 
 bool ExecutionEngine::outstanding_exceeded() const {
@@ -287,24 +338,67 @@ bool ExecutionEngine::healthy() const {
     return true;
 }
 
+ExecCheck ExecutionEngine::check(const Order &intent, double price, bool price_fresh,
+                                 std::int64_t now_s) const {
+    ExecCheck out;
+    out.trading_day = current_day_.empty() ? trading_day_key(now_s) : current_day_;
+    out.realized_today = realized_today(now_s);
+    auto block = [&](std::string reason) {
+        out.allowed = false;
+        out.reason = std::move(reason);
+        return out;
+    };
+    if (!std::isfinite(intent.quantity) || intent.quantity <= 0 || !std::isfinite(intent.multiplier) ||
+        intent.multiplier <= 0)
+        return block("invalid quantity or multiplier");
+    if (intent.type == OrderType::Limit &&
+        (!intent.limit_price || !std::isfinite(*intent.limit_price) || *intent.limit_price <= 0))
+        return block("invalid limit price");
+    // Computed before any gate so a preview can always show the exposure it is refusing.
+    out.notional = intent.quantity *
+                   (intent.type == OrderType::Limit && intent.limit_price ? *intent.limit_price : price) *
+                   intent.multiplier;
+    if (halted_)
+        return block("halted: " + halt_reason_);
+    if (!std::isfinite(price) || price <= 0 || !price_fresh)
+        return block("stale or invalid price");
+    if (!std::isfinite(out.notional) || out.notional > limits_.max_order_notional)
+        return block("order notional limit");
+    if (outstanding_exceeded())
+        return block("maximum outstanding orders reached");
+
+    double working_qty = 0;
+    for (const auto &[key, o] : orders_)
+        if (o.order.ticker == intent.ticker && working(o.status))
+            working_qty += o.order.side == Side::Buy ? o.order.quantity - o.filled
+                                                     : o.filled - o.order.quantity;
+    out.projected_position = position(intent.ticker) + working_qty +
+                             (intent.side == Side::Buy ? intent.quantity : -intent.quantity);
+    if (limits_.max_position_contracts > 0 &&
+        std::abs(out.projected_position) > limits_.max_position_contracts + 1e-9)
+        return block("position size limit");
+
+    double gross = 0;
+    for (const auto &[ticker, pos] : book_)
+        gross += std::abs(pos.quantity) * pos.average * pos.multiplier;
+    out.gross_after = gross + out.notional;
+    if (limits_.max_gross_notional > 0 && out.gross_after > limits_.max_gross_notional + 1e-9)
+        return block("gross exposure limit");
+    if (limits_.max_daily_realized_loss > 0 && out.realized_today <= -limits_.max_daily_realized_loss)
+        return block("daily realised loss limit");
+    if (gate_) {
+        if (auto reason = gate_(intent))
+            return block(*reason);
+    }
+    out.allowed = true;
+    out.reason = "approved";
+    return out;
+}
+
 ExecResult ExecutionEngine::submit(Order intent, double price, bool price_fresh, std::int64_t now_s) {
     block_reason_.clear();
     if (!opened_)
         throw std::logic_error("execution engine not opened");
-    if (halted_) {
-        block_reason_ = "halted: " + halt_reason_;
-        return ExecResult::Blocked;
-    }
-    if (!std::isfinite(intent.quantity) || intent.quantity <= 0 || !std::isfinite(intent.multiplier) ||
-        intent.multiplier <= 0) {
-        block_reason_ = "invalid quantity or multiplier";
-        return ExecResult::Blocked;
-    }
-    if (!std::isfinite(price) || price <= 0 || !price_fresh) {
-        block_reason_ = "stale or invalid price";
-        return ExecResult::Blocked;
-    }
-
     if (intent.client_key.empty()) {
         std::string key;
         do {
@@ -315,52 +409,12 @@ ExecResult ExecutionEngine::submit(Order intent, double price, bool price_fresh,
     // Idempotency: a key that exists in any state is refused. No resubmission, ever.
     if (orders_.contains(intent.client_key))
         return ExecResult::Duplicate;
-    if (outstanding_exceeded()) {
-        block_reason_ = "maximum outstanding orders reached";
+    roll_day(now_s);
+    const auto verdict = check(intent, price, price_fresh, now_s);
+    if (!verdict.allowed) {
+        block_reason_ = verdict.reason;
         return ExecResult::Blocked;
     }
-
-    const double estimate = intent.type == OrderType::Limit && intent.limit_price
-                                ? *intent.limit_price
-                                : price;
-    const double notional = intent.quantity * estimate * intent.multiplier;
-    if (!std::isfinite(notional) || notional > limits_.max_order_notional) {
-        block_reason_ = "order notional limit";
-        return ExecResult::Blocked;
-    }
-    if (limits_.max_position_contracts > 0) {
-        double working_qty = 0;
-        for (const auto &[key, o] : orders_)
-            if (o.order.ticker == intent.ticker && working(o.status))
-                working_qty += o.order.side == Side::Buy ? o.order.quantity - o.filled
-                                                         : o.filled - o.order.quantity;
-        const double projected = position(intent.ticker) + working_qty +
-                                 (intent.side == Side::Buy ? intent.quantity : -intent.quantity);
-        if (std::abs(projected) > limits_.max_position_contracts + 1e-9) {
-            block_reason_ = "position size limit";
-            return ExecResult::Blocked;
-        }
-    }
-    if (limits_.max_gross_notional > 0) {
-        double gross = 0;
-        for (const auto &[ticker, pos] : book_)
-            gross += std::abs(pos.quantity) * pos.average * pos.multiplier;
-        if (gross + notional > limits_.max_gross_notional + 1e-9) {
-            block_reason_ = "gross exposure limit";
-            return ExecResult::Blocked;
-        }
-    }
-    if (limits_.max_daily_realized_loss > 0 && realized_pnl() <= -limits_.max_daily_realized_loss) {
-        block_reason_ = "daily realised loss limit";
-        return ExecResult::Blocked;
-    }
-    if (gate_) {
-        if (auto reason = gate_(intent)) {
-            block_reason_ = *reason;
-            return ExecResult::Blocked;
-        }
-    }
-
     if (intent.id == 0) {
         OrderId next = 1;
         for (const auto &[k, existing] : orders_)
@@ -470,6 +524,7 @@ void ExecutionEngine::on_fill(const Fill &fill, std::int64_t now_s) {
     o.avg_price = (o.avg_price * prior + fill.price * fill.quantity) / o.filled;
     o.updated_s = now_s;
     by_exec_id_[fill.execution_id] = o.client_key;
+    execution_time_[fill.execution_id] = now_s;
     if (o.filled >= o.order.quantity - 1e-9)
         o.status = ExecStatus::Filled;
     else if (o.status != ExecStatus::CancelPending)
@@ -478,32 +533,32 @@ void ExecutionEngine::on_fill(const Fill &fill, std::int64_t now_s) {
     journal_.append({0, std::to_string(now_s), "exec_fill",
                      o.client_key + "|" + clean(fill.execution_id) + "|" + std::to_string(fill.quantity) +
                          "|" + std::to_string(fill.price) + "|" + (fill.side == Side::Buy ? "buy" : "sell")});
-    apply_fill(o.order.ticker, fill.side, fill.quantity, fill.price, o.order.multiplier);
+    const auto day = trading_day_key(now_s);
+    daily_gross_[day] += apply_fill(o.order.ticker, fill.side, fill.quantity, fill.price, o.order.multiplier);
+    // A commission that arrived before this execution is attributed now, to the fill's day.
+    if (auto pending = pending_commission_.find(fill.execution_id); pending != pending_commission_.end()) {
+        daily_fees_[day] += pending->second;
+        pending_commission_.erase(pending);
+    }
 }
 
 void ExecutionEngine::on_commission(const Commission &commission) {
-    // A commission report can arrive before the execution it belongs to. Record it and
-    // attribute it when the execution lands; halting here would fail a healthy session.
-    auto it = by_exec_id_.find(commission.execution_id);
-    if (it == by_exec_id_.end()) {
-        commissions_[commission.execution_id] = commission.amount;
-        commission_total_ = 0;
+    // A commission report can arrive before the execution it belongs to, or be corrected
+    // later. attribute_commission() applies the delta to the execution's trading day, so
+    // ordering and corrections both work; an unattributed one stays pending and is
+    // reported at the next restart rather than guessed at.
+    attribute_commission(commission.execution_id, commission.amount);
+    auto time = execution_time_.find(commission.execution_id);
+    const auto stamp = time == execution_time_.end() ? clock_() : time->second;
+    auto owner = by_exec_id_.find(commission.execution_id);
+    if (owner != by_exec_id_.end()) {
+        auto &o = require(owner->second);
+        o.commission = 0;
         for (const auto &[id, amount] : commissions_)
-            commission_total_ += amount;
-        journal_.append({0, "0", "exec_commission",
-                         clean(commission.execution_id) + "|" + std::to_string(commission.amount)});
-        return;
+            if (by_exec_id_.at(id) == o.client_key)
+                o.commission += amount;
     }
-    commissions_[commission.execution_id] = commission.amount;
-    commission_total_ = 0;
-    for (const auto &[id, amount] : commissions_)
-        commission_total_ += amount;
-    auto &o = require(it->second);
-    o.commission = 0;
-    for (const auto &[id, amount] : commissions_)
-        if (by_exec_id_.at(id) == o.client_key)
-            o.commission += amount;
-    journal_.append({0, std::to_string(o.updated_s), "exec_commission",
+    journal_.append({0, std::to_string(stamp), "exec_commission",
                      clean(commission.execution_id) + "|" + std::to_string(commission.amount)});
 }
 
@@ -521,31 +576,49 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
             throw std::runtime_error("external order detected; reconcile manually in TWS");
         }
     }
-    // Adopt what the broker still shows working, quarantine what it does not.
+    // Adopt what the broker still shows working, quarantine what it does not. Nothing is
+    // assumed: an order absent from the snapshot may have filled or been cancelled while
+    // we were disconnected, and only a human (or a later execution report) can say which.
     for (auto &[key, o] : orders_) {
-        if (is_terminal(o.status) || o.status == ExecStatus::Acknowledged ||
-            o.status == ExecStatus::PartiallyFilled)
-            continue;
+        if (is_terminal(o.status) || o.status == ExecStatus::Intent)
+            continue; // terminal is settled; Intent never reached the broker
         const auto match = std::find_if(snapshot.open_orders.begin(), snapshot.open_orders.end(),
                                         [&](const OrderState &s) { return s.order.client_key == key; });
         if (match == snapshot.open_orders.end()) {
-            if (o.status == ExecStatus::Intent)
-                continue; // never reached the broker
-            o.status = ExecStatus::Quarantined;
             o.note = "not present in broker open orders; state unknown";
+            o.updated_s = now_s;
+            set_state(o, ExecStatus::Quarantined, now_s);
             journal_exec(o, "exec_quarantine");
             continue;
+        }
+        if (match->filled_quantity > o.filled + 1e-9) {
+            // The broker has fills we never booked as executions: the book cannot be
+            // trusted, so stop rather than rewrite history from a snapshot.
+            o.note = "broker reports " + std::to_string(match->filled_quantity) +
+                     " filled but no execution record was received";
+            set_state(o, ExecStatus::Quarantined, now_s);
+            journal_exec(o, "exec_quarantine");
+            fail_closed("missing execution for " + key + "; reconcile manually");
+            throw std::runtime_error("broker quantity exceeds booked executions");
         }
         // Re-attach our local id so fills and status updates can be attributed again.
         o.broker_order_id = static_cast<long>(match->order.id);
         by_local_id_[o.order.id] = key;
         broker_.adopt(o.order.id, key);
-        o.filled = std::max(o.filled, match->filled_quantity);
         o.updated_s = now_s;
         o.status = o.filled > 0 ? ExecStatus::PartiallyFilled : ExecStatus::Acknowledged;
         journal_exec(o, "exec_status");
     }
 
+    // A position the adapter could not even map to an instrument is unexplainable by
+    // construction; stop before considering the account usable.
+    if (!snapshot.unknown_positions.empty()) {
+        std::string detail;
+        for (const auto &[con_id, qty] : snapshot.unknown_positions)
+            detail += (detail.empty() ? "" : ", ") + std::to_string(con_id) + "=" + std::to_string(qty);
+        fail_closed("position in an instrument outside the catalogue: " + detail);
+        throw std::runtime_error("unmapped broker position (" + detail + "); reconcile manually");
+    }
     // Positions must be explainable by the journal.
     if (!positions_match(snapshot)) {
         fail_closed("position in broker account that the journal cannot account for");
@@ -563,6 +636,8 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
 }
 
 void ExecutionEngine::tick(std::int64_t now_s) {
+    if (opened_)
+        roll_day(now_s);
     for (auto &[key, o] : orders_) {
         if (o.status == ExecStatus::Submitting && now_s - o.updated_s > limits_.ack_timeout_s) {
             o.note = "no acknowledgement within " + std::to_string(limits_.ack_timeout_s) + "s";
@@ -591,7 +666,7 @@ void ExecutionEngine::resume() {
             throw std::runtime_error("cannot resume while " + key + " is unresolved");
     halted_ = false;
     halt_reason_.clear();
-    journal_.append({0, "0", "exec_resume", "operator"});
+    journal_.append({0, std::to_string(clock_()), "exec_resume", "operator"});
 }
 
 std::vector<ExecOrder> ExecutionEngine::orders() const {
@@ -658,8 +733,8 @@ bool ExecutionEngine::positions_match(const BrokerSnapshot &snapshot) const {
     return true;
 }
 
-void ExecutionEngine::apply_fill(const std::uint64_t ticker, Side side, double quantity, double price,
-                                 double multiplier) {
+double ExecutionEngine::apply_fill(std::uint64_t ticker, Side side, double quantity, double price,
+                                   double multiplier) {
     auto &pos = book_[ticker];
     pos.multiplier = multiplier;
     const double signed_qty = side == Side::Buy ? quantity : -quantity;
@@ -672,12 +747,13 @@ void ExecutionEngine::apply_fill(const std::uint64_t ticker, Side side, double q
             pos.quantity = 0;
             pos.average = 0;
         }
-        return;
+        return 0.0; // opening or adding: no P&L yet
     }
     // Reducing (or flipping) the position realises P&L on the closed quantity.
     const double closing = std::min(std::abs(pos.quantity), quantity);
     const double direction = pos.quantity > 0 ? 1.0 : -1.0;
-    realized_by_ticker_[ticker] += (price - pos.average) * closing * multiplier * direction;
+    const double realised = (price - pos.average) * closing * multiplier * direction;
+    realized_by_ticker_[ticker] += realised;
     const double before = pos.quantity;
     pos.quantity += signed_qty;
     if (std::abs(pos.quantity) < 1e-12) {
@@ -686,6 +762,38 @@ void ExecutionEngine::apply_fill(const std::uint64_t ticker, Side side, double q
     } else if ((before > 0) != (pos.quantity > 0)) {
         pos.average = price; // flipped through flat
     }
+    return realised;
+}
+
+void ExecutionEngine::attribute_commission(const std::string &exec_id, double amount) {
+    const double previous = commissions_.contains(exec_id) ? commissions_.at(exec_id) : 0.0;
+    commissions_[exec_id] = amount;
+    commission_total_ += amount - previous; // corrections are deltas, never double counts
+    auto time = execution_time_.find(exec_id);
+    if (time == execution_time_.end()) {
+        pending_commission_[exec_id] = amount; // arrives before its execution
+        return;
+    }
+    daily_fees_[trading_day_key(time->second)] += amount - previous;
+    pending_commission_.erase(exec_id);
+}
+
+void ExecutionEngine::roll_day(std::int64_t now_s) {
+    const auto day = trading_day_key(now_s);
+    if (day == current_day_)
+        return;
+    current_day_ = day;
+    // The marker makes a rollover visible in the journal and pins the day boundary that
+    // was in force, so a later replay cannot silently reinterpret old records.
+    journal_.append({0, std::to_string(now_s), "exec_day",
+                         day + "|" + std::to_string(realized_today(now_s))});
+}
+
+double ExecutionEngine::realized_today(std::int64_t now_s) const {
+    const auto day = trading_day_key(now_s);
+    const double gross = daily_gross_.contains(day) ? daily_gross_.at(day) : 0.0;
+    const double fees = daily_fees_.contains(day) ? daily_fees_.at(day) : 0.0;
+    return gross - fees;
 }
 
 } // namespace algo

@@ -54,10 +54,31 @@ struct ExecLimits {
 enum class ExecResult { Submitted, Duplicate, Blocked, Failed };
 std::string to_string(ExecResult result);
 
+// Trading day for realised-P&L accounting: the America/New_York date on which the CME
+// session containing the instant opened. GC/COMEX sessions run 18:00 ET to 17:00 ET the
+// next day, so 01:00 ET on Tuesday belongs to Monday's trading day. The daily-loss limit
+// resets when this key changes, which makes it independent of process lifetime.
+//
+// Throws when the timezone database is unavailable: an accounting boundary that silently
+// falls back to UTC would move by an hour twice a year, so callers must fail closed.
+std::string trading_day_key(std::int64_t utc_s);
+
 // Fail-closed paper gate: the account must be an exact member of the allowlist *and*
 // carry the paper prefix. An allowlist entry that is not a paper id is a configuration
 // error, never a licence to trade live.
 void require_paper_account(const std::string &account, const std::vector<std::string> &allowed);
+
+// A side-effect-free risk evaluation: the preview can ask exactly what submit() would do
+// without journaling an intent or touching the broker.
+struct ExecCheck {
+    bool allowed{};
+    std::string reason;
+    double notional{};
+    double projected_position{};
+    double gross_after{};
+    double realized_today{};
+    std::string trading_day;
+};
 
 // Durable, restart-safe paper order lifecycle over any Broker implementation.
 //
@@ -90,6 +111,7 @@ class ExecutionEngine {
     // reached the broker is unknowable, so it must be reconciled, never resent.
     void open();
 
+    ExecCheck check(const Order &intent, double price, bool price_fresh, std::int64_t now_s) const;
     ExecResult submit(Order intent, double price, bool price_fresh, std::int64_t now_s);
     void cancel(const std::string &client_key, std::int64_t now_s);
 
@@ -119,10 +141,14 @@ class ExecutionEngine {
     std::vector<ExecOrder> orders() const;
     std::vector<ExecOrder> unresolved() const;
     std::optional<ExecOrder> find(const std::string &client_key) const;
-    // Realised cash flow: signed fill notional (price x quantity x multiplier) minus
-    // commissions. Open positions are not marked to market here.
+    // Realised P&L since the journal began (weighted-average book, net of commissions).
+    // Open positions are not marked to market here.
     double realized_pnl(std::uint64_t ticker) const;
     double realized_pnl() const;
+    // Realised P&L for the trading day containing now_s, net of that day's commissions.
+    // Rebuilt from the journal during open(), so a restart cannot reset it.
+    double realized_today(std::int64_t now_s) const;
+    const std::string &trading_day() const noexcept { return current_day_; }
     double position(std::uint64_t ticker) const;
 
   private:
@@ -131,8 +157,10 @@ class ExecutionEngine {
         double average{};
         double multiplier{1};
     };
-    void apply_fill(const std::uint64_t ticker, Side side, double quantity, double price,
-                    double multiplier);
+    double apply_fill(std::uint64_t ticker, Side side, double quantity, double price,
+                      double multiplier);
+    void attribute_commission(const std::string &exec_id, double amount);
+    void roll_day(std::int64_t now_s);
     bool positions_match(const BrokerSnapshot &snapshot) const;
     void journal_exec(const ExecOrder &o, const std::string &type, const std::string &extra = {});
     void replay();
@@ -157,6 +185,13 @@ class ExecutionEngine {
     std::map<std::uint64_t, BookPos> book_;        // weighted-average book, rebuilt on replay
     std::map<std::uint64_t, double> realized_by_ticker_;
     double commission_total_{};
+    // Daily accounting, keyed by trading_day_key(). Rebuilt on replay from fill records.
+    std::map<std::string, double> daily_gross_;
+    std::map<std::string, double> daily_fees_;
+    std::map<std::string, std::int64_t> execution_time_;   // execution id -> fill instant
+    std::map<std::string, double> pending_commission_;     // commission seen before its fill
+    std::string current_day_;
+    bool accounting_incomplete_{};
     bool opened_{};
     bool halted_{true};
     std::string halt_reason_{"not reconciled"};

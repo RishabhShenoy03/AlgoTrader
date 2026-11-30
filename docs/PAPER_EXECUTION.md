@@ -39,7 +39,8 @@ mapping), `EventJournal` (exclusive lock, checksum per record, `fdatasync` per a
 | Reconciliation | flat-account requirement only | open orders and positions compared with the journal; any unexplained difference fails closed |
 | Position tracking | `Portfolio` within one process | rebuilt from journaled fills (weighted average, realised P&L) |
 | Paper/live separation | `paper_account` string + `DU` prefix check | exact allowlist, all entries must be paper ids, live ids rejected at construction |
-| Risk | notional, position, cash, one-order-per-instrument, halt flag | adds outstanding-order cap, per-instrument position cap, gross-exposure cap, daily realised-loss cap, kill switch (journal + file), stale-quote rejection, fail-closed on unknown state |
+| Risk | notional, position, cash, one-order-per-instrument, halt flag | adds outstanding-order cap, per-instrument position cap, gross-exposure cap, trading-day realised-loss cap, kill switch (journal + file), stale-quote rejection, fail-closed on unknown state |
+| Daily loss | cumulative since process start | keyed to the CME trading day, rebuilt from the journal, survives restarts |
 
 ## 3. States
 
@@ -67,6 +68,31 @@ the engine unhealthy until a human resolves it.
    portfolio gate are all evaluated before anything is journaled or sent.
    `block_reason()` names the one that refused.
 
+## 4a. Trading day and daily-loss accounting
+
+The daily-loss limit is keyed to the **CME trading day**: the America/New_York date on
+which the session containing the instant opened. Sessions run 18:00 ET to 17:00 ET, so
+01:00 ET on Tuesday belongs to Monday's trading day, and the limit resets when the clock
+crosses 18:00 ET. The boundary comes from the system timezone database; if the tz database
+is unavailable the engine throws rather than falling back to UTC (a UTC boundary would
+silently shift by an hour twice a year).
+
+Reconstruction, in order:
+
+1. every `exec_fill` record carries its instant, so replay rebuilds the weighted-average
+   book and the realised delta per fill;
+2. each delta is attributed to `trading_day_key(fill_instant)`;
+3. commissions are attributed to the trading day of *their execution's fill*, not to when
+   the report arrived, so a delayed, reordered or corrected commission lands in the right
+   day (a correction is applied as a delta, never summed twice);
+4. a duplicate execution id is skipped during replay, exactly as it is live;
+5. `exec_day` markers record each observed rollover with the day's realised figure.
+
+A restart cannot reset the limit: the state is the journal. If a fill record is missing for
+a quantity the status records claim, or a commission references an execution that is not in
+the journal, replay quarantines the affected order and halts with
+`accounting_incomplete` — the engine refuses to trade on numbers it cannot reconstruct.
+
 ## 5. What is NOT guaranteed
 
 - **Not a proof of fills.** A submitted order is not a filled order; nothing here models
@@ -75,8 +101,11 @@ the engine unhealthy until a human resolves it.
   Quarantine means "a human must look", not "safe to resubmit".
 - **Cancellation is a request.** `Cancelled` is recorded only on broker confirmation; an
   unconfirmed cancel also quarantines.
-- **Daily loss is cumulative since the last `resume()`/restart**, not a calendar-day reset.
-  Callers that need a trading-day boundary must restart the engine or extend it.
+- **Daily loss measures realised P&L only** — open positions are not marked to market, so a
+  deep unrealised loss does not trip this limit. Portfolio-level limits belong to the
+  caller's risk gate.
+- **The trading day follows CME gold's 18:00 ET session open**, which is right for GC. A
+  different venue convention needs a different key function.
 - **Notional uses the limit price (or the reference price for market orders)** — it is an
   estimate, not a margin calculation. IBKR's own risk checks can still reject.
 - **Journal, not a database.** One file per session stream, exclusive lock, single writer.
@@ -98,51 +127,61 @@ reconcile → adopt → late fill, external order, position mismatch, outstandin
 cap, stale quote, portfolio gate, daily loss limit, kill switch, paper/live account
 isolation, and journal replay of a filled order.
 
+## 6a. Preview
+
+`paper_smoke` is read-only by default and prints, before anything could be sent: masked
+account, gateway, contract identity from the file *and* from the broker (con_id,
+multiplier, min tick, timezone), limit-price tick alignment, delayed bid/ask and the
+distance from mid, notional computed as price x quantity x multiplier, the engine's
+projected position and gross exposure, the trading day and realised P&L, journal path,
+kill-switch state and reconciliation status. It exits non-zero when any check fails and
+names the reason. It never substitutes a default for missing information: no quote, an
+unresolved contract or a metadata mismatch blocks the preview.
+
 ## 7. First controlled paper-order test — procedure (NOT YET RUN)
 
 Prerequisites, all of which must be true:
 
-1. IB Gateway paper is running and logged in (`ss -tlnp | grep 4002`).
-2. The account is a `DU` paper account, explicitly allowlisted for this run.
-3. The account is **flat with no open orders** — check in TWS first; the driver refuses
-   otherwise, and reconciliation will halt on anything it cannot explain.
-4. A `paper_smoke` binary built from the `ibkr` preset:
-   `cmake --build --preset ibkr -j2` (with the `LD_LIBRARY_PATH` export).
-5. A fresh journal path (a used journal is replayed, and an unresolved order halts the run).
-6. A limit price **far from the market** (e.g. 10% below the bid) so the order rests and is
-   cancelled rather than filled. Never a market order.
+1. IB Gateway paper running and logged in (`ss -tlnp | grep 4002`).
+2. A `DU` paper account, explicitly allowlisted for this run.
+3. **The account is flat with no open orders.** As of 2026-11-30 it is *not*: a position in
+   con_id 265598 is held. Reconciliation will halt on it, which is the intended behaviour —
+   flatten it in TWS first, because this pipeline never adopts or closes unexplained state.
+4. `cmake --build --preset ibkr -j2` with `LD_LIBRARY_PATH` exported, producing
+   `build/ibkr/paper_smoke`.
+5. A fresh journal path. A used journal is replayed, and any unresolved order halts the run.
+6. A limit price that is a whole number of ticks and chosen from a fresh quote — there is no
+   default. A far-below-market limit reduces but does not eliminate the chance of a fill:
+   price can move through any level.
 7. Explicit human authorization for this specific run.
 
-Step 0 — dry run (sends nothing, prints the plan and exits 0):
+Step 0 — preview (read-only, sends nothing; exits 0 when it would permit the order):
 
 ```sh
 export LD_LIBRARY_PATH=/home/rish/.local/share/algotrader/build-deps/usr/lib/aarch64-linux-gnu
+cd ~/Desktop/projects/AlgoTrader
 ./build/ibkr/paper_smoke \
-  --instruments results/crt-gold/gc-2026-12.inst.csv \
-  --account DU******** --port 4002 --limit-price 3400 \
-  --journal results/paper-smoke/dryrun.journal
+  --instruments results/gc-quote-observations/gc-2027-02.inst.csv \
+  --account DU******** --allow-list DU******** --port 4002 --client-id 93 \
+  --limit-price <tick-aligned price from the preview's quote> \
+  --max-notional 500000
 ```
 
-Step 1 — the real run (one contract, one order, one cancel):
+Step 1 — armed run (only after the preview passes and you authorize it):
 
 ```sh
 ./build/ibkr/paper_smoke \
-  --instruments results/crt-gold/gc-2026-12.inst.csv \
-  --account DU******** --allow-list DU******** --port 4002 \
-  --limit-price 3400 --max-notional 50000 \
+  --instruments results/gc-quote-observations/gc-2027-02.inst.csv \
+  --account DU******** --allow-list DU******** --port 4002 --client-id 93 \
+  --limit-price <same price> --max-notional 500000 \
   --journal results/paper-smoke/run-$(date -u +%Y%m%dT%H%M%SZ).journal \
   --execute --enable-orders yes --confirm-account DU********
 ```
 
-What the run must show, in order: `[1/7] connect`, `[2/7] account`, `[3/7] reconcile`
-without HALTED, `[4/7] risk` with the notional under the cap, `[5/7] submit`,
-`[6/7] acknowledgement` reaching `acknowledged` (or a terminal state), `[7/7] cancel`
-reaching `cancelled`, and a `RESULT` line naming the terminal state. Then verify in TWS
-that the order is gone, and confirm the journal contains exactly one intent and one
-terminal status.
-
-Do **not** rerun with the same journal if the RESULT is `quarantined` or `submitting`:
-reconcile the order in TWS first. That is the whole point of the quarantine.
+Expected evidence: the preview block, then `submit result submitted`, then an
+acknowledgement state, a cancel, a terminal `RESULT` line, and `final reconcile clean`. Any
+`quarantined` or `submitting` result means: stop, look in TWS, do not rerun with the same
+journal.
 
 ## 8. Kill switch
 

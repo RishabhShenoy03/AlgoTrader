@@ -13,6 +13,9 @@ struct BrokerSnapshot {
     std::string currency;
     double cash{};
     std::unordered_map<std::uint64_t, double> positions;
+    // Positions the adapter cannot map to this run's catalogue. They are never dropped
+    // silently: reconciliation must fail closed on them rather than believe a flat account.
+    std::unordered_map<long, double> unknown_positions;
     std::vector<OrderState> open_orders;
     std::vector<Fill> executions;
     bool complete{}; // True only after all snapshot end markers arrive.
