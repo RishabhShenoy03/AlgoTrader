@@ -406,6 +406,23 @@ int main(int argc, char **argv) {
             throw std::runtime_error("interrupted before submission");
 
         heading("submit");
+        bool alerted = false;
+        // Every uncertain outcome leaves a file next to the journal, whatever path got us
+        // there: a thrown exception must not be the only trace of a live order.
+        auto write_alert = [&](const std::string &status, double filled) {
+            const auto alert = std::filesystem::path(journal_path).replace_extension(".alert");
+            std::ofstream out(alert, std::ios::app);
+            out << "ALERT " << now_s() << " account=" << masked(o.account) << " key=" << intent.client_key
+                << " status=" << status << " filled=" << filled << " halt='" << engine.halt_reason()
+                << "'\n";
+            alerted = true;
+            std::cout << "\n*** ATTENTION: order " << intent.client_key << " is " << status
+                      << " (filled " << filled << "); nothing was resent. Reconcile in TWS before "
+                         "any further run. ***\n"
+                      << "*** alert written to " << alert.string() << " ***\n";
+            return alert;
+        };
+        try {
         const auto result = engine.submit(intent, order_mark, now_s());
         line("submit result", to_string(result) + (result == ExecResult::Submitted ? "" : ": " + engine.block_reason()));
         if (result != ExecResult::Submitted) {
@@ -426,8 +443,10 @@ int main(int argc, char **argv) {
         }
         auto state = *engine.find(intent.client_key);
         line("acknowledgement", to_string(state.status) + " filled=" + std::to_string(state.filled));
-        if (state.status == ExecStatus::Quarantined || state.status == ExecStatus::Submitting)
+        if (state.status == ExecStatus::Quarantined || state.status == ExecStatus::Submitting) {
+            write_alert(to_string(state.status), state.filled);
             throw std::runtime_error("order not acknowledged; do NOT retry - reconcile in TWS");
+        }
 
         if (state.status == ExecStatus::Acknowledged || state.status == ExecStatus::PartiallyFilled) {
             engine.cancel(intent.client_key, now_s());
@@ -446,16 +465,8 @@ int main(int argc, char **argv) {
                   << " filled=" << state.filled << " avg=" << state.avg_price << " note=" << state.note << '\n';
         // An uncertain outcome is loud, not a quiet non-zero exit: it is written next to the
         // journal so it outlives the terminal window.
-        if (!is_terminal(state.status) || engine.halted()) {
-            const auto alert = std::filesystem::path(journal_path).replace_extension(".alert");
-            std::ofstream out(alert, std::ios::app);
-            out << "ALERT " << state.updated_s << " account=" << masked(o.account) << " key="
-                << intent.client_key << " status=" << to_string(state.status) << " filled=" << state.filled
-                << " halt='" << engine.halt_reason() << "'\n";
-            std::cout << "\n*** ATTENTION: order is " << to_string(state.status)
-                      << "; nothing was resent. Reconcile in TWS before any further run. ***\n"
-                      << "*** alert written to " << alert.string() << " ***\n";
-        }
+        if (!is_terminal(state.status) || engine.halted())
+            write_alert(to_string(state.status), state.filled);
         if (!is_terminal(state.status))
             throw std::runtime_error("run did not reach a terminal state; reconcile in TWS before retrying");
 
@@ -465,6 +476,17 @@ int main(int argc, char **argv) {
         line("final reconcile", engine.halted() ? "HALTED: " + engine.halt_reason() : "clean");
         broker.disconnect();
         return engine.halted() ? 4 : 0;
+        } catch (const std::exception &e) {
+            // Any failure after the order left this process is an uncertain outcome: leave the
+            // evidence behind and exit with a distinct code instead of a bare exception.
+            const auto found = engine.find(intent.client_key);
+            if (!alerted && found)
+                write_alert(to_string(found->status), found->filled);
+            else if (!alerted)
+                write_alert("unknown", 0);
+            std::cerr << "paper_smoke: " << e.what() << "\n";
+            return 5;
+        }
     } catch (const std::exception &e) {
         std::cerr << "paper_smoke: " << e.what() << "\n";
         return 1;
