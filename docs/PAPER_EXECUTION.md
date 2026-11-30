@@ -93,6 +93,75 @@ a quantity the status records claim, or a commission references an execution tha
 the journal, replay quarantines the affected order and halts with
 `accounting_incomplete` — the engine refuses to trade on numbers it cannot reconstruct.
 
+## 4b. External positions: managed, external, unknown
+
+A broker account can hold things the algorithm never opened. Forcing the whole account to be
+flat made the engine unusable next to a normal portfolio, so there are now three categories:
+
+- **Managed** - attributable to the journal (fills this engine booked).
+- **External** - present at the broker, explicitly approved by an operator in a durable
+  baseline file. The engine measures these holdings for risk and *never* trades them.
+- **Unknown** - everything else. Still fatal: reconciliation halts.
+
+The engine cannot see a difference between "approved external" and "managed" from broker
+data alone; the distinction exists only because a human wrote it down. That is why the
+baseline is a file with a checksum, not a flag.
+
+### Approval workflow
+
+```sh
+# 1. Preview (read-only; connects, observes, prices, writes a proposal - approves nothing)
+./build/ibkr/paper_baseline --account DU... --instruments instruments/aapl.inst.csv --port 4002
+
+# 2. Review the proposal file it prints, then, deliberately:
+./build/ibkr/paper_baseline --account DU... --approve \
+    --from results/paper-baseline/proposal-XXXXXXXX-<ts>.txt \
+    --note "manual AAPL holding, not strategy inventory" --confirm-account DU...
+```
+
+`--approve` never connects to IBKR: it reads the proposal, verifies its checksum, stamps the
+approval time and note, and writes the baseline atomically. The default path is
+`~/.local/share/algotrader/external-baselines/<fingerprint>.baseline`, outside the repo.
+
+Each holding records ticker, con_id, symbol, security type, exchange, currency, multiplier,
+**signed** quantity, a mark price with its provenance (`quote`, `close`, `operator`) and
+timestamps. The account appears as a masked label plus a fingerprint - never the id itself.
+
+### What reconciliation now checks
+
+For every contract in the union of (journal book, baseline, broker positions):
+
+    broker quantity == managed + approved external
+
+Any other outcome halts with a message naming the ticker and all three numbers. Specifically:
+
+- an external holding whose quantity changed → halt (someone traded it);
+- an approved holding that vanished → halt;
+- a position in neither the book nor the baseline → halt (unknown);
+- baseline metadata (con_id, multiplier, currency) disagreeing with the broker → halt;
+- a baseline whose checksum, account fingerprint, duplicate records or approval age fail →
+  the run never starts;
+- an incomplete snapshot, or one with unmappable positions → halt.
+
+A restart does not inherit the previous process's "reconciled" state: replay applies kill
+records but never a resume record, so every process reconciles before it can submit.
+
+### Risk accounting
+
+Two separate ceilings, because they answer different questions:
+
+- `max_gross_notional` - strategy-owned exposure only (the book).
+- `max_account_gross_notional` - strategy + approved external, marked at the baseline price.
+
+Position caps apply to **managed** quantity: external size never satisfies a strategy position
+limit, and cannot be used to net one down. An order that would put the strategy on the
+opposite side of an approved external holding in the same contract is blocked: at the broker
+the two would net and the human's holding would quietly finance the strategy's position.
+
+Where exposure cannot be computed (no mark price, no baseline entry, no snapshot cash) the
+engine blocks and says which input is missing. Futures margin stays a local assumption in the
+instrument file - it is never presented as broker-verified margin.
+
 ## 5. What is NOT guaranteed
 
 - **Not a proof of fills.** A submitted order is not a filled order; nothing here models
@@ -106,6 +175,11 @@ the journal, replay quarantines the affected order and halts with
   caller's risk gate.
 - **The trading day follows CME gold's 18:00 ET session open**, which is right for GC. A
   different venue convention needs a different key function.
+- **The external baseline is only as good as its last approval.** It records what an operator
+  observed; it is not a live feed. A holding changed after approval halts the engine rather
+  than being absorbed.
+- **External exposure is marked, not traded.** The baseline price can be a daily close; it is
+  labelled, and it is only used to measure, never to size an order's own price.
 - **Notional uses the limit price (or the reference price for market orders)** — it is an
   estimate, not a margin calculation. IBKR's own risk checks can still reject.
 - **Journal, not a database.** One file per session stream, exclusive lock, single writer.
@@ -138,50 +212,59 @@ kill-switch state and reconciliation status. It exits non-zero when any check fa
 names the reason. It never substitutes a default for missing information: no quote, an
 unresolved contract or a metadata mismatch blocks the preview.
 
-## 7. First controlled paper-order test — procedure (NOT YET RUN)
+## 7. First controlled paper-order test (NOT YET RUN)
 
-Prerequisites, all of which must be true:
+Instrument: **MCL February 2027** (Micro WTI Crude, NYMEX, con_id 666754640, multiplier 100,
+tick 0.01, expiry 2027-01-19). One contract at ~83.05 is **~$8,305 notional** - 44x smaller
+than the one-lot GC proposal (~$370k), and the smallest tradable exposure available on this
+login that also has usable market data.
 
-1. IB Gateway paper running and logged in (`ss -tlnp | grep 4002`).
-2. A `DU` paper account, explicitly allowlisted for this run.
-3. **The account is flat with no open orders.** As of 2026-11-30 it is *not*: a position in
-   con_id 265598 is held. Reconciliation will halt on it, which is the intended behaviour —
-   flatten it in TWS first, because this pipeline never adopts or closes unexplained state.
-4. `cmake --build --preset ibkr -j2` with `LD_LIBRARY_PATH` exported, producing
-   `build/ibkr/paper_smoke`.
-5. A fresh journal path. A used journal is replayed, and any unresolved order halts the run.
-6. A limit price that is a whole number of ticks and chosen from a fresh quote — there is no
-   default. A far-below-market limit reduces but does not eliminate the chance of a fill:
-   price can move through any level.
-7. Explicit human authorization for this specific run.
+Prerequisites:
 
-Step 0 — preview (read-only, sends nothing; exits 0 when it would permit the order):
+1. IB Gateway paper running on 4002 (`ss -tlnp | grep 4002`).
+2. Paper account allowlisted, and its id passed as `--confirm-account` for any armed run.
+3. **An approved external baseline for the existing AAPL holding** - without it,
+   reconciliation halts on the unexplained position. `paper_baseline --preview` writes the
+   proposal; `--approve` is a separate, offline, deliberate step.
+4. `cmake --build --preset ibkr -j2` with `LD_LIBRARY_PATH` exported.
+5. A fresh journal path per run.
+6. A limit price that is a whole number of ticks, chosen from the preview's quote. There is no
+   default. A far-from-market limit reduces, but does not remove, the chance of a fill.
+7. Explicit human authorization for the armed run.
+
+Step 0 - preview (read-only, sends nothing, exits 0 when it would permit the order):
 
 ```sh
 export LD_LIBRARY_PATH=/home/rish/.local/share/algotrader/build-deps/usr/lib/aarch64-linux-gnu
 cd ~/Desktop/projects/AlgoTrader
 ./build/ibkr/paper_smoke \
-  --instruments results/gc-quote-observations/gc-2027-02.inst.csv \
+  --instruments instruments/aapl.inst.csv,instruments/mcl-2027-02.inst.csv --symbol MCL \
   --account DU******** --allow-list DU******** --port 4002 --client-id 93 \
-  --limit-price <tick-aligned price from the preview's quote> \
-  --max-notional 500000
+  --limit-price <tick-aligned price below the bid> \
+  --max-notional 20000 --max-account-gross 50000 \
+  --journal results/paper-smoke/preview-$(date -u +%Y%m%dT%H%M%SZ).journal
 ```
 
-Step 1 — armed run (only after the preview passes and you authorize it):
+Step 1 - armed run (only after the preview passes and the user authorizes it):
 
 ```sh
 ./build/ibkr/paper_smoke \
-  --instruments results/gc-quote-observations/gc-2027-02.inst.csv \
+  --instruments instruments/aapl.inst.csv,instruments/mcl-2027-02.inst.csv --symbol MCL \
   --account DU******** --allow-list DU******** --port 4002 --client-id 93 \
-  --limit-price <same price> --max-notional 500000 \
+  --limit-price <same price> --max-notional 20000 --max-account-gross 50000 \
   --journal results/paper-smoke/run-$(date -u +%Y%m%dT%H%M%SZ).journal \
   --execute --enable-orders yes --confirm-account DU********
 ```
 
-Expected evidence: the preview block, then `submit result submitted`, then an
-acknowledgement state, a cancel, a terminal `RESULT` line, and `final reconcile clean`. Any
-`quarantined` or `submitting` result means: stop, look in TWS, do not rerun with the same
-journal.
+Evidence expected: `submit result submitted`, an acknowledgement, a cancel request (a cancel
+request is not proof - the run waits for a terminal broker state), a `RESULT` line with the
+final status and fill quantity, and `final reconcile clean`. `quarantined` or `submitting` at
+the end means: stop, look in TWS, do not rerun on the same journal.
+
+**If it fills** (partly or fully) the position is identified by the client key and the
+journal record that produced it; it is monitored only by reconciliation. Closing it requires a
+separate authorization - `paper_smoke` has no flatten path and will not close, reduce or
+offset anything, including the approved AAPL holding.
 
 ## 8. Kill switch
 

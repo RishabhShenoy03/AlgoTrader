@@ -8,6 +8,14 @@
 
 namespace algo {
 
+// Broker-side description of a held contract. The adapter fills what it can; reconciliation
+// refuses to trust a position whose metadata it cannot compare with the approved baseline.
+struct PositionMeta {
+    long con_id{};
+    std::string sec_type, symbol, exchange, currency;
+    double multiplier{};
+};
+
 struct BrokerSnapshot {
     std::string account;
     std::string currency;
@@ -16,6 +24,8 @@ struct BrokerSnapshot {
     // Positions the adapter cannot map to this run's catalogue. They are never dropped
     // silently: reconciliation must fail closed on them rather than believe a flat account.
     std::unordered_map<long, double> unknown_positions;
+    // Per-ticker contract metadata as the broker reported it (best effort per adapter).
+    std::unordered_map<std::uint64_t, PositionMeta> position_meta;
     std::vector<OrderState> open_orders;
     std::vector<Fill> executions;
     bool complete{}; // True only after all snapshot end markers arrive.

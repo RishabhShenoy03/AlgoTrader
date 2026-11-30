@@ -1,6 +1,7 @@
 #pragma once
 #include "Broker.hpp"
 #include "EventJournal.hpp"
+#include "ExternalBaseline.hpp"
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -43,10 +44,18 @@ struct ExecOrder {
 struct ExecLimits {
     std::vector<std::string> allowed_accounts; // exact paper account ids; empty = refuse all
     double max_order_notional{250000};
-    double max_position_contracts{0};          // 0 disables; per-instrument signed size
-    double max_gross_notional{0};              // 0 disables; sum of |position| x average price x multiplier
+    double max_position_contracts{0};          // 0 disables; per-instrument *managed* signed size
+    double max_gross_notional{0};              // 0 disables; strategy-owned exposure only
+    double max_account_gross_notional{0};      // 0 disables; strategy + approved external holdings
     int max_outstanding_orders{2};
     double max_daily_realized_loss{0};         // 0 disables; positive magnitude in account currency
+    // Require the order's notional to be covered by snapshot cash minus this buffer. Only
+    // meaningful for cash-funded instruments (stocks); futures margin is a broker figure
+    // this engine does not have, so it must be checked elsewhere.
+    bool require_cash_coverage{false};
+    double min_cash_buffer{0};
+    // 0 disables. An old baseline describes holdings that may since have changed hands.
+    std::int64_t max_external_baseline_age_s{14 * 86400};
     int ack_timeout_s{30};
     int cancel_timeout_s{30};
 };
@@ -74,10 +83,18 @@ struct ExecCheck {
     bool allowed{};
     std::string reason;
     double notional{};
-    double projected_position{};
-    double gross_after{};
+    double projected_position{};   // strategy-owned position after this order
+    double gross_after{};          // strategy-owned exposure after this order
     double realized_today{};
     std::string trading_day;
+    // Account-level view: approved external inventory is never mixed into the strategy's
+    // own numbers, but it does consume account capacity.
+    bool baseline_loaded{};
+    double external_position{};
+    double external_notional{};
+    double account_gross_after{};
+    double cash{};
+    bool cash_known{};
 };
 
 // Durable, restart-safe paper order lifecycle over any Broker implementation.
@@ -128,6 +145,19 @@ class ExecutionEngine {
     // Ages acknowledgements and cancellations; anything overdue is quarantined.
     void tick(std::int64_t now_s);
 
+    // Operator-approved external inventory. Must be set before open()/reconcile(); the
+    // engine never derives it from broker data, never adopts it, and never trades it.
+    void set_external_baseline(ExternalBaseline baseline);
+    const std::optional<ExternalBaseline> &external_baseline() const noexcept { return external_; }
+    // Approved external quantity and exposure (0 when no baseline).
+    double external_position(std::uint64_t ticker) const;
+    double external_notional() const;
+    // Strategy-owned exposure and the account total that includes external holdings.
+    double managed_gross() const;
+    double account_gross() const;
+    double snapshot_cash() const noexcept { return cash_; }
+    bool snapshot_cash_known() const noexcept { return cash_known_; }
+
     void kill(std::string reason);
     void resume();
 
@@ -161,7 +191,6 @@ class ExecutionEngine {
                       double multiplier);
     void attribute_commission(const std::string &exec_id, double amount);
     void roll_day(std::int64_t now_s);
-    bool positions_match(const BrokerSnapshot &snapshot) const;
     void journal_exec(const ExecOrder &o, const std::string &type, const std::string &extra = {});
     void replay();
     void set_state(ExecOrder &o, ExecStatus status, std::int64_t now_s, std::string note = {});
@@ -191,6 +220,9 @@ class ExecutionEngine {
     std::map<std::string, std::int64_t> execution_time_;   // execution id -> fill instant
     std::map<std::string, double> pending_commission_;     // commission seen before its fill
     std::string current_day_;
+    std::optional<ExternalBaseline> external_;
+    double cash_{};
+    bool cash_known_{};
     bool accounting_incomplete_{};
     bool opened_{};
     bool halted_{true};

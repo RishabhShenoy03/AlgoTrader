@@ -155,7 +155,18 @@ struct IbkrBroker::Impl : DefaultEWrapper {
         if (std::abs(q) <= 1e-9)
             return;
         try {
-            snapshot.positions[ticker(contract.conId)] = q;
+            const auto id = ticker(contract.conId);
+            snapshot.positions[id] = q;
+            PositionMeta meta;
+            meta.con_id = contract.conId;
+            meta.sec_type = contract.secType;
+            meta.symbol = contract.symbol;
+            meta.exchange = contract.exchange;
+            meta.currency = contract.currency;
+            meta.multiplier = contract.multiplier.empty()
+                                  ? 1.0
+                                  : std::stod(contract.multiplier);
+            snapshot.position_meta[id] = meta;
         } catch (const std::exception &) {
             // Recorded, not discarded. A data-only pull can continue; anything that
             // reconciles for trading sees this and stops.

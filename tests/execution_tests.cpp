@@ -7,6 +7,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <map>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <unistd.h>
 
@@ -661,7 +663,7 @@ void test_position_and_gross_limits() {
     check(gross_engine.submit(buy(1, 4000), 4000, true, 1001) == ExecResult::Submitted, "first 400k accepted");
     check(gross_engine.submit(buy(2, 4000), 4000, true, 1002) == ExecResult::Blocked,
           "gross exposure blocks 800k on top of 400k");
-    check(gross_engine.block_reason() == "gross exposure limit", "gross reason: " + gross_engine.block_reason());
+    check(gross_engine.block_reason() == "strategy gross exposure limit", "gross reason: " + gross_engine.block_reason());
 }
 
 void test_daily_loss_within_day_and_rollover() {
@@ -1011,6 +1013,500 @@ void run(const char *name, void (*fn)()) {
 
 } // namespace
 
+// ------------------------------------------------- external positions (Phase 2/3/4)
+
+constexpr long kAaplConId = 265598;
+
+ExternalHolding aapl_holding(double qty = 1, double mark = 345.6) {
+    ExternalHolding h;
+    h.ticker = 2;
+    h.con_id = kAaplConId;
+    h.symbol = "AAPL";
+    h.sec_type = "STK";
+    h.exchange = "SMART";
+    h.currency = "USD";
+    h.multiplier = 1;
+    h.quantity = qty;
+    h.mark_price = mark;
+    h.mark_s = kMonEarly;
+    h.verified_s = kMonEarly;
+    return h;
+}
+
+ExternalBaseline approved(const std::string &account, std::vector<ExternalHolding> holdings = {aapl_holding()}) {
+    ExternalBaseline b;
+    b.account_mask = account;
+    b.account_fingerprint = account_fingerprint(account);
+    b.created_s = kMonEarly;
+    b.updated_s = kMonEarly;
+    b.note = "operator confirmed a manual holding";
+    b.holdings = std::move(holdings);
+    b.checksum = "test-checksum";
+    return b;
+}
+
+void put_position(BrokerSnapshot &s, std::uint64_t ticker, double qty, long con_id, double multiplier = 1,
+                  const std::string &currency = "USD", const std::string &symbol = "X") {
+    s.positions[ticker] = qty;
+    PositionMeta meta;
+    meta.con_id = con_id;
+    meta.multiplier = multiplier;
+    meta.currency = currency;
+    meta.sec_type = "STK";
+    meta.symbol = symbol;
+    s.position_meta[ticker] = meta;
+}
+
+void add_aapl(BrokerSnapshot &s, double qty = 1) { put_position(s, 2, qty, kAaplConId, 1, "USD", "AAPL"); }
+
+void test_external_holding_reconciles() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    s.cash = 999655;
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+    check(!engine.halted(), "an approved external holding reconciles instead of blocking");
+    check(std::abs(engine.external_position(2) - 1) < 1e-9, "external quantity reported");
+    check(std::abs(engine.external_notional() - 345.6) < 1e-6, "external notional = qty x mark x multiplier");
+    check(std::abs(engine.position(2)) < 1e-9, "external inventory is not strategy-owned");
+    check(std::abs(engine.snapshot_cash() - 999655) < 1e-6, "cash taken from the snapshot");
+    check(engine.check(buy(1, 4000), 4000, true, kMonEarly).allowed,
+          "trading an unrelated contract still permitted");
+}
+
+void test_external_with_unfilled_order() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+
+    broker.on_submit = [&](const Order &o) { broker.ack(o); };
+    check(engine.submit(buy(1, 4000), 4000, true, kMonEarly + 1) == ExecResult::Submitted,
+          "managed order accepted alongside external inventory");
+
+    BrokerSnapshot again = snapshot("DU111");
+    add_aapl(again);
+    const auto working = engine.orders().front();
+    again.open_orders.push_back({working.order, OrderStatus::Submitted, 0, 0, 0});
+    engine.reconcile(again, kMonEarly + 2);
+    check(!engine.halted(), "reconciliation holds an external holding plus a working managed order");
+    check(engine.healthy(), "one working order is still healthy");
+}
+
+void test_external_with_partial_fill() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+
+    broker.on_submit = [&](const Order &o) {
+        broker.ack(o);
+        broker.partial(o, 1, 1);
+        broker.fill(o, "exec-a", 1, 4000);
+    };
+    check(engine.submit(buy(2, 4000), 4000, true, kMonEarly + 1) == ExecResult::Submitted,
+          "two-lot accepted");
+    check(std::abs(engine.position(1) - 1) < 1e-9, "managed position is one contract");
+
+    BrokerSnapshot again = snapshot("DU111");
+    add_aapl(again);
+    put_position(again, 1, 1, 462941472, 100, "USD", "GC");
+    const auto working = engine.orders().front();
+    again.open_orders.push_back({working.order, OrderStatus::PartiallyFilled, 1, 0, 0});
+    engine.reconcile(again, kMonEarly + 3);
+    check(!engine.halted(), "managed partial fill plus external holding reconciles");
+    check(std::abs(engine.position(1) - 1) < 1e-9, "managed quantity survives reconciliation");
+}
+
+void test_restart_with_external_baseline() {
+    TempDir dir;
+    {
+        FakeBroker broker;
+        EventJournal journal(dir.journal());
+        ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+        engine.set_external_baseline(approved("DU111"));
+        engine.open();
+        BrokerSnapshot s = snapshot("DU111");
+        add_aapl(s);
+        engine.reconcile(s, kMonEarly);
+        broker.on_submit = [&](const Order &o) {
+            broker.ack(o);
+            broker.fill(o, "exec-r", o.quantity, 4000);
+        };
+        engine.submit(buy(1, 4000), 4000, true, kMonEarly + 1);
+    }
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    check(engine.halted(), "restart starts halted until reconciliation");
+
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    put_position(s, 1, 1, 462941472, 100, "USD", "GC");
+    engine.reconcile(s, kMonEarly + 60);
+    check(!engine.halted(), "restart reconciles managed plus approved external");
+    check(std::abs(engine.position(1) - 1) < 1e-9, "managed position rebuilt from the journal");
+    check(std::abs(engine.external_position(2) - 1) < 1e-9, "external quantity rebuilt from the baseline");
+}
+
+void test_external_quantity_changed() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+
+    BrokerSnapshot changed = snapshot("DU111");
+    add_aapl(changed, 5); // the human bought four more shares
+    bool threw = false;
+    try {
+        engine.reconcile(changed, kMonEarly + 60);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "an unexplained change to an external holding halts");
+    check(engine.halted(), "engine halts on the changed external holding");
+    check(engine.halt_reason().find("external holding changed") != std::string::npos,
+          "reason names the external change: " + engine.halt_reason());
+}
+
+void test_external_holding_disappeared() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+
+    BrokerSnapshot emptied = snapshot("DU111"); // the human sold it
+    bool threw = false;
+    try {
+        engine.reconcile(emptied, kMonEarly + 60);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a vanished external holding halts");
+    check(engine.halted(), "halted after the external holding disappeared");
+}
+
+void test_unknown_new_position() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+
+    BrokerSnapshot with_new = snapshot("DU111");
+    add_aapl(with_new);
+    put_position(with_new, 9, 10, 76792991, 1, "USD", "MSFT");
+    bool threw = false;
+    try {
+        engine.reconcile(with_new, kMonEarly + 60);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a new position that is in no baseline halts");
+    check(engine.halt_reason().find("unexplained position") != std::string::npos,
+          "reason calls it unexplained: " + engine.halt_reason());
+}
+
+void test_shared_contract_ownership() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    auto limits = limits_for("DU111");
+    limits.max_position_contracts = 2;
+    ExecutionEngine engine(broker, journal, limits, "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+
+    // The strategy may hold its own long in the same contract as the human's holding.
+    broker.on_submit = [&](const Order &o) {
+        broker.ack(o);
+        broker.fill(o, "exec-s", o.quantity, 340);
+    };
+    Order stock = buy(1, 340);
+    stock.ticker = 2;
+    stock.multiplier = 1;
+    check(engine.submit(stock, 340, true, kMonEarly + 1) == ExecResult::Submitted,
+          "strategy may add to a contract the account already holds externally");
+    check(std::abs(engine.position(2) - 1) < 1e-9, "strategy owns one share");
+    check(std::abs(engine.external_position(2) - 1) < 1e-9, "the human still owns one share");
+
+    BrokerSnapshot shared = snapshot("DU111");
+    add_aapl(shared, 2); // broker net long two: one managed, one external
+    engine.reconcile(shared, kMonEarly + 2);
+    check(!engine.halted(), "a shared contract reconciles against managed + external");
+
+    // Selling two would take the strategy short while the human is long and the two would
+    // net to a smaller number at the broker, hiding the strategy's short.
+    Order sell_two = stock;
+    sell_two.side = Side::Sell;
+    sell_two.quantity = 2;
+    const auto verdict = engine.check(sell_two, 340, true, kMonEarly + 3);
+    check(!verdict.allowed, "an order that would offset the external holding is blocked");
+    check(verdict.reason.find("external holding") != std::string::npos,
+          "reason names the external conflict: " + verdict.reason);
+
+    // Reducing a strategy long back to flat is allowed: it does not cross the external side.
+    broker.on_submit = [&](const Order &o) {
+        broker.ack(o);
+        broker.fill(o, "exec-t", o.quantity, 341);
+    };
+    Order sell = stock;
+    sell.side = Side::Sell;
+    check(engine.submit(sell, 340, true, kMonEarly + 4) == ExecResult::Submitted,
+          "closing the strategy's own share is still allowed");
+    check(std::abs(engine.position(2)) < 1e-9, "strategy flat again");
+    check(std::abs(engine.external_position(2) - 1) < 1e-9, "external holding untouched");
+
+    BrokerSnapshot after = snapshot("DU111");
+    add_aapl(after, 1);
+    engine.reconcile(after, kMonEarly + 5);
+    check(!engine.halted(), "back to one external share reconciles");
+}
+
+void test_baseline_metadata_mismatch() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+
+    BrokerSnapshot wrong_con = snapshot("DU111");
+    put_position(wrong_con, 2, 1, 999999, 1, "USD", "AAPL");
+    bool threw = false;
+    try {
+        engine.reconcile(wrong_con, kMonEarly);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a different con_id for the approved holding halts");
+    check(engine.halt_reason().find("con_id") != std::string::npos, "reason names the con_id");
+
+    ExecutionEngine other(broker, journal, limits_for("DU111"), "DU111");
+    TempDir dir2;
+    EventJournal journal2(dir2.journal());
+    ExecutionEngine second(broker, journal2, limits_for("DU111"), "DU111");
+    second.set_external_baseline(approved("DU111"));
+    second.open();
+    BrokerSnapshot wrong_mult = snapshot("DU111");
+    put_position(wrong_mult, 2, 1, kAaplConId, 10, "USD", "AAPL");
+    threw = false;
+    try {
+        second.reconcile(wrong_mult, kMonEarly);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a multiplier that disagrees with the broker halts");
+    check(second.halt_reason().find("multiplier") != std::string::npos, "reason names the multiplier");
+
+    EventJournal journal3((TempDir{}).journal().insert(0, "")); // placeholder, unused
+}
+
+void test_baseline_binding_and_corruption() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    auto foreign = approved("DU222"); // approved for a different account
+    bool threw = false;
+    try {
+        engine.set_external_baseline(foreign);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a baseline for another account is refused");
+
+    auto duplicate = approved("DU111");
+    duplicate.holdings.push_back(aapl_holding());
+    const auto path = dir.path / "dup.baseline";
+    threw = false;
+    try {
+        save_baseline(path.string(), duplicate);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a baseline with duplicate holdings cannot be written");
+
+    auto good = approved("DU111");
+    save_baseline(path.string(), good);
+    auto text = [&] {
+        std::ifstream in(path.string());
+        std::stringstream b;
+        b << in.rdbuf();
+        return b.str();
+    }();
+    text[text.find("holding|") + 12] = '9'; // flip a digit; checksum no longer matches
+    std::ofstream(path.string(), std::ios::trunc) << text;
+    threw = false;
+    try {
+        load_baseline(path.string(), "DU111", kMonEarly, 0);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a corrupted baseline file is refused");
+}
+
+void test_incomplete_snapshot_refused() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot partial = snapshot("DU111");
+    partial.complete = false; // snapshot interrupted by a disconnect
+    bool threw = false;
+    try {
+        engine.reconcile(partial, kMonEarly);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "an incomplete snapshot never enables trading");
+    check(engine.halted(), "engine stays halted");
+    check(!engine.check(buy(1, 4000), 4000, true, kMonEarly).allowed, "no submission while halted");
+}
+
+void test_external_contribues_to_account_exposure() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    auto limits = limits_for("DU111");
+    limits.max_gross_notional = 500000;         // strategy-owned only
+    limits.max_account_gross_notional = 400000; // strategy + external
+    ExecutionEngine engine(broker, journal, limits, "DU111");
+    auto big = aapl_holding(1000, 345.6); // 345,600 of external exposure
+    engine.set_external_baseline(approved("DU111", {big}));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s, 1000);
+    engine.reconcile(s, kMonEarly);
+    check(std::abs(engine.account_gross() - 345600) < 1e-6, "account gross includes external holdings");
+    check(std::abs(engine.managed_gross()) < 1e-9, "strategy gross excludes external holdings");
+
+    const auto verdict = engine.check(buy(1, 4000), 4000, true, kMonEarly); // 400,000 notional
+    check(!verdict.allowed, "an order that fits the strategy cap but not the account cap is blocked");
+    check(verdict.reason.find("account gross") != std::string::npos, "reason names the account cap: " + verdict.reason);
+    check(verdict.external_notional > 345000, "preview reports the external component");
+
+    // The same order passes on an account with no external inventory.
+    TempDir dir2;
+    FakeBroker broker2;
+    EventJournal journal2(dir2.journal());
+    ExecutionEngine clean(broker2, journal2, limits, "DU111");
+    clean.open();
+    clean.reconcile(snapshot("DU111"), kMonEarly);
+    check(clean.check(buy(1, 4000), 4000, true, kMonEarly).allowed,
+          "the identical order passes without external exposure");
+}
+
+void test_external_does_not_extend_position_cap() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    auto limits = limits_for("DU111");
+    limits.max_position_contracts = 1;
+    ExecutionEngine engine(broker, journal, limits, "DU111");
+    engine.set_external_baseline(approved("DU111", {aapl_holding(5, 345.6)}));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s, 5);
+    engine.reconcile(s, kMonEarly);
+
+    Order stock = buy(2, 340);
+    stock.ticker = 2;
+    stock.multiplier = 1;
+    const auto verdict = engine.check(stock, 340, true, kMonEarly);
+    check(!verdict.allowed, "external size does not satisfy the strategy position cap");
+    check(verdict.reason.find("position size") != std::string::npos, "reason names the position cap");
+    check(std::abs(verdict.projected_position - 2) < 1e-9, "projection is strategy-owned only");
+}
+
+void test_cash_coverage_gate() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    auto limits = limits_for("DU111");
+    limits.require_cash_coverage = true;
+    limits.min_cash_buffer = 500;
+    ExecutionEngine engine(broker, journal, limits, "DU111");
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    s.cash = 10000;
+    engine.reconcile(s, kMonEarly);
+
+    Order stock = buy(10, 100); // 1,000 notional, cash 10,000
+    stock.ticker = 3;
+    stock.multiplier = 1;
+    check(engine.check(stock, 100, true, kMonEarly).allowed, "order inside verified cash is allowed");
+    Order too_big = buy(100, 100); // 10,000 would leave no buffer
+    too_big.ticker = 3;
+    too_big.multiplier = 1;
+    const auto verdict = engine.check(too_big, 100, true, kMonEarly);
+    check(!verdict.allowed, "an order that would breach the cash buffer is blocked");
+    check(verdict.reason.find("cash") != std::string::npos, "reason names cash");
+
+    // Without a snapshot cash figure the gate must fail closed, not assume infinite cash.
+    TempDir dir2;
+    FakeBroker broker2;
+    EventJournal journal2(dir2.journal());
+    ExecutionEngine unverified(broker2, journal2, limits, "DU111");
+    unverified.open();
+    check(!unverified.check(stock, 100, true, kMonEarly).allowed,
+          "no cash knowledge blocks a cash-covered order");
+}
+
+void test_baseline_is_journaled() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.set_external_baseline(approved("DU111"));
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    add_aapl(s);
+    engine.reconcile(s, kMonEarly);
+
+    std::ifstream in(dir.journal());
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const auto text = buffer.str();
+    check(text.find("exec_baseline") != std::string::npos, "the reconciliation journals the baseline it used");
+}
+
 int main() {
     run("full_fill_round_trip", test_full_fill_round_trip);
     run("partial_fills", test_partial_fills);
@@ -1043,6 +1539,21 @@ int main() {
     run("paper_account_gate", test_paper_account_gate);
     run("commission_ordering", test_commission_before_execution_does_not_halt);
     run("journal_replay", test_journal_survives_restart_with_fills);
+    run("external_reconcile", test_external_holding_reconciles);
+    run("external_open_order", test_external_with_unfilled_order);
+    run("external_partial", test_external_with_partial_fill);
+    run("external_restart", test_restart_with_external_baseline);
+    run("external_changed", test_external_quantity_changed);
+    run("external_vanished", test_external_holding_disappeared);
+    run("unknown_new_position", test_unknown_new_position);
+    run("shared_contract", test_shared_contract_ownership);
+    run("baseline_metadata", test_baseline_metadata_mismatch);
+    run("baseline_corrupt", test_baseline_binding_and_corruption);
+    run("incomplete_snapshot", test_incomplete_snapshot_refused);
+    run("account_exposure", test_external_contribues_to_account_exposure);
+    run("position_cap", test_external_does_not_extend_position_cap);
+    run("cash_coverage", test_cash_coverage_gate);
+    run("baseline_journaled", test_baseline_is_journaled);
 
     if (failures) {
         std::cerr << failures << " execution check(s) failed (" << checks << " run)\n";

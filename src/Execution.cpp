@@ -1,5 +1,6 @@
 #include "Execution.hpp"
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
@@ -164,7 +165,12 @@ void ExecutionEngine::open() {
         try {
             reconcile(s, clock_());
         } catch (const std::exception &e) {
-            fail_closed(std::string("snapshot reconciliation failed: ") + e.what());
+            // Keep the classified reason reconcile() already set (it names the ticker and
+            // the quantities) instead of replacing it with the generic exception text.
+            if (halt_reason_.empty() || halt_reason_ == "not reconciled")
+                fail_closed(std::string("snapshot reconciliation failed: ") + e.what());
+            else
+                fail_closed(halt_reason_ + "; " + e.what());
         }
     };
     c.on_error = [this](const std::string &e) { fail_closed(e); };
@@ -241,8 +247,10 @@ void ExecutionEngine::replay() {
             halted_ = true;
             halt_reason_ = f.empty() ? "killed" : f[0];
         } else if (r.type == "exec_resume") {
-            halted_ = false;
-            halt_reason_.clear();
+            // Deliberately does NOT clear the halt. A previous process reconciled once;
+            // this one has no evidence about what the broker did while it was down, so it
+            // must reconcile again before any submission. (The record stays in the journal
+            // as history.)
         }
     }
     // Anything still working was interrupted mid-flight: its submit may or may not have
@@ -358,6 +366,11 @@ ExecCheck ExecutionEngine::check(const Order &intent, double price, bool price_f
     out.notional = intent.quantity *
                    (intent.type == OrderType::Limit && intent.limit_price ? *intent.limit_price : price) *
                    intent.multiplier;
+    out.baseline_loaded = external_.has_value();
+    out.external_position = external_position(intent.ticker);
+    out.external_notional = external_notional();
+    out.cash = cash_;
+    out.cash_known = cash_known_;
     if (halted_)
         return block("halted: " + halt_reason_);
     if (!std::isfinite(price) || price <= 0 || !price_fresh)
@@ -378,12 +391,26 @@ ExecCheck ExecutionEngine::check(const Order &intent, double price, bool price_f
         std::abs(out.projected_position) > limits_.max_position_contracts + 1e-9)
         return block("position size limit");
 
-    double gross = 0;
-    for (const auto &[ticker, pos] : book_)
-        gross += std::abs(pos.quantity) * pos.average * pos.multiplier;
-    out.gross_after = gross + out.notional;
+    // Approved external inventory is not a resource. An order that lands the strategy on
+    // the other side of a human holding would net to a smaller number at the broker and
+    // let that holding quietly finance the strategy's position.
+    const double external = external_position(intent.ticker);
+    if (std::abs(external) > 1e-9 && out.projected_position * external < -1e-9)
+        return block("order would offset an approved external holding in the same contract");
+
+    out.gross_after = managed_gross() + out.notional;
     if (limits_.max_gross_notional > 0 && out.gross_after > limits_.max_gross_notional + 1e-9)
-        return block("gross exposure limit");
+        return block("strategy gross exposure limit");
+    out.account_gross_after = out.gross_after + external_notional();
+    if (limits_.max_account_gross_notional > 0 &&
+        out.account_gross_after > limits_.max_account_gross_notional + 1e-9)
+        return block("account gross exposure limit (includes external holdings)");
+    if (limits_.require_cash_coverage) {
+        if (!cash_known_)
+            return block("cash not verified in a broker snapshot");
+        if (cash_ - out.notional < limits_.min_cash_buffer - 1e-9)
+            return block("insufficient verified cash for the order");
+    }
     if (limits_.max_daily_realized_loss > 0 && out.realized_today <= -limits_.max_daily_realized_loss)
         return block("daily realised loss limit");
     if (gate_) {
@@ -568,6 +595,10 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
     if (snapshot.account != account_)
         throw std::runtime_error("snapshot account '" + snapshot.account + "' does not match '" +
                                  account_ + "'");
+    if (!std::isfinite(snapshot.cash))
+        throw std::runtime_error("broker snapshot has no usable cash figure");
+    cash_ = snapshot.cash;
+    cash_known_ = true;
 
     // Every open order the broker reports must be one we journaled.
     for (const auto &open : snapshot.open_orders) {
@@ -619,19 +650,85 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
         fail_closed("position in an instrument outside the catalogue: " + detail);
         throw std::runtime_error("unmapped broker position (" + detail + "); reconcile manually");
     }
-    // Positions must be explainable by the journal.
-    if (!positions_match(snapshot)) {
-        fail_closed("position in broker account that the journal cannot account for");
-        throw std::runtime_error("position reconciliation mismatch; do not trade until resolved");
-    }
-    for (const auto &[ticker, qty] : snapshot.positions) {
-        if (std::abs(qty) > 1e-9 && std::abs(qty - position(ticker)) > 1e-9) {
-            fail_closed("position mismatch for ticker " + std::to_string(ticker));
-            throw std::runtime_error("position reconciliation mismatch; do not trade until resolved");
+    // An approved external holding is only usable if the broker describes the same
+    // contract: a baseline describing a different instrument would make the quantity
+    // comparison meaningless while still looking reconciled.
+    if (external_) {
+        for (const auto &h : external_->holdings) {
+            const auto meta = snapshot.position_meta.find(h.ticker);
+            if (meta == snapshot.position_meta.end()) {
+                fail_closed("cannot verify metadata for approved external holding " + h.symbol);
+                throw std::runtime_error("broker did not describe external holding " + h.symbol +
+                                         "; refusing to reconcile on unverified metadata");
+            }
+            if (meta->second.con_id != h.con_id) {
+                fail_closed("external baseline con_id " + std::to_string(h.con_id) +
+                            " but broker reports " + std::to_string(meta->second.con_id));
+                throw std::runtime_error("external baseline metadata disagrees with the broker");
+            }
+            if (std::abs(meta->second.multiplier - h.multiplier) > 1e-9) {
+                fail_closed("external baseline multiplier " + std::to_string(h.multiplier) +
+                            " but broker reports " + std::to_string(meta->second.multiplier));
+                throw std::runtime_error("external baseline metadata disagrees with the broker");
+            }
+            if (!meta->second.currency.empty() && meta->second.currency != h.currency) {
+                fail_closed("external baseline currency " + h.currency + " but broker reports " +
+                            meta->second.currency);
+                throw std::runtime_error("external baseline metadata disagrees with the broker");
+            }
         }
+        for (const auto &h : external_->holdings) {
+            if (snapshot.unknown_positions.contains(h.con_id)) {
+                fail_closed("approved external holding " + h.symbol +
+                            " is outside the instrument catalogue for this run");
+                throw std::runtime_error("external holding " + h.symbol +
+                                         " is not in the catalogue; add it and reconcile again");
+            }
+        }
+    }
+
+    // Broker positions must equal managed (journaled) + explicitly approved external,
+    // contract by contract. Anything else - a new holding, a changed quantity, a vanished
+    // one - stops the engine until a human explains it.
+    std::set<std::uint64_t> tickers;
+    for (const auto &[ticker, pos] : book_)
+        if (std::abs(pos.quantity) > 1e-9)
+            tickers.insert(ticker);
+    for (const auto &[ticker, qty] : snapshot.positions)
+        if (std::abs(qty) > 1e-9)
+            tickers.insert(ticker);
+    if (external_)
+        for (const auto &h : external_->holdings)
+            tickers.insert(h.ticker);
+    for (const auto ticker : tickers) {
+        const auto broker_it = snapshot.positions.find(ticker);
+        const double broker = broker_it == snapshot.positions.end() ? 0.0 : broker_it->second;
+        const double managed = position(ticker);
+        const double external = external_position(ticker);
+        const double expected = managed + external;
+        if (std::abs(broker - expected) <= 1e-9)
+            continue;
+        std::string detail = "ticker " + std::to_string(ticker) + ": broker " + std::to_string(broker) +
+                             ", managed " + std::to_string(managed) + ", approved external " +
+                             std::to_string(external);
+        if (std::abs(external) > 1e-9 && std::abs(managed) <= 1e-9)
+            fail_closed("approved external holding changed at the broker (" + detail + ")");
+        else if (std::abs(external) > 1e-9)
+            fail_closed("managed and external position no longer sum to the broker position (" +
+                        detail + ")");
+        else if (std::abs(managed) > 1e-9)
+            fail_closed("managed position mismatch (" + detail + ")");
+        else
+            fail_closed("unexplained position in broker account (" + detail + ")");
+        throw std::runtime_error("position reconciliation mismatch; do not trade until resolved");
     }
     halted_ = false;
     halt_reason_.clear();
+    if (external_)
+        journal_.append({0, std::to_string(now_s), "exec_baseline",
+                         "fingerprint=" + external_->account_fingerprint + "|holdings=" +
+                             std::to_string(external_->holdings.size()) + "|checksum=" +
+                             external_->checksum});
     journal_.append({0, std::to_string(now_s), "exec_resume", "reconciled"});
 }
 
@@ -691,6 +788,38 @@ std::optional<ExecOrder> ExecutionEngine::find(const std::string &client_key) co
     return it->second;
 }
 
+
+void ExecutionEngine::set_external_baseline(ExternalBaseline baseline) {
+    if (opened_)
+        throw std::logic_error("external baseline must be set before open()");
+    if (baseline.account_fingerprint != account_fingerprint(account_) )
+        throw std::invalid_argument("external baseline does not belong to account " +
+                                    masked_account(account_));
+    external_ = std::move(baseline);
+}
+
+double ExecutionEngine::external_position(std::uint64_t ticker) const {
+    return external_ ? external_->quantity(ticker) : 0.0;
+}
+
+double ExecutionEngine::external_notional() const {
+    if (!external_)
+        return 0.0;
+    double total = 0;
+    for (const auto &h : external_->holdings)
+        total += std::abs(h.quantity) * h.mark_price * h.multiplier;
+    return total;
+}
+
+double ExecutionEngine::managed_gross() const {
+    double gross = 0;
+    for (const auto &[ticker, pos] : book_)
+        gross += std::abs(pos.quantity) * pos.average * pos.multiplier;
+    return gross;
+}
+
+double ExecutionEngine::account_gross() const { return managed_gross() + external_notional(); }
+
 double ExecutionEngine::position(std::uint64_t ticker) const {
     auto it = book_.find(ticker);
     return it == book_.end() ? 0.0 : it->second.quantity;
@@ -718,20 +847,6 @@ double ExecutionEngine::realized_pnl() const {
     return total - commission_total_;
 }
 
-bool ExecutionEngine::positions_match(const BrokerSnapshot &snapshot) const {
-    for (const auto &[ticker, book] : book_) {
-        auto it = snapshot.positions.find(ticker);
-        const double broker = it == snapshot.positions.end() ? 0.0 : it->second;
-        if (std::abs(broker - book.quantity) > 1e-9)
-            return false;
-    }
-    for (const auto &[ticker, qty] : snapshot.positions) {
-        if (std::abs(qty) <= 1e-9 || book_.contains(ticker))
-            continue;
-        return false; // broker holds something we never traded
-    }
-    return true;
-}
 
 double ExecutionEngine::apply_fill(std::uint64_t ticker, Side side, double quantity, double price,
                                    double multiplier) {

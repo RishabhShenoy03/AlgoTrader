@@ -10,6 +10,7 @@
 // plausible default.
 #include "Execution.hpp"
 #include "IbkrBroker.hpp"
+#include "ExternalBaseline.hpp"
 #include "Instrument.hpp"
 #include <chrono>
 #include <csignal>
@@ -73,11 +74,23 @@ std::string ib_expiry(const std::string &iso) {
 
 struct Options {
     std::string instruments, host{"127.0.0.1"}, account, allow, journal, currency{"USD"};
+    std::string symbol, baseline_path, side{"buy"};
     int port{}, client_id{93}, timeout{20}, seconds{90};
     std::uint64_t ticker{1};
     double quantity{1}, limit_price{}, max_notional{250000};
+    double max_gross{}, max_account_gross{}, max_position{}, min_cash_buffer{};
     bool execute{}, enable_orders{}, confirmed{};
 };
+
+std::string sec_type(AssetClass a) {
+    switch (a) {
+    case AssetClass::Stock: return "STK";
+    case AssetClass::Future: return "FUT";
+    case AssetClass::Crypto: return "CRYPTO";
+    case AssetClass::Option: return "OPT";
+    }
+    return "STK";
+}
 
 } // namespace
 
@@ -98,6 +111,13 @@ int main(int argc, char **argv) {
         o.quantity = std::stod(arg_value(argc, argv, "--quantity", "1"));
         o.limit_price = std::stod(arg_value(argc, argv, "--limit-price", "0"));
         o.max_notional = std::stod(arg_value(argc, argv, "--max-notional", "250000"));
+        o.max_gross = std::stod(arg_value(argc, argv, "--max-gross", "0"));
+        o.max_account_gross = std::stod(arg_value(argc, argv, "--max-account-gross", "0"));
+        o.max_position = std::stod(arg_value(argc, argv, "--max-position", "0"));
+        o.min_cash_buffer = std::stod(arg_value(argc, argv, "--min-cash-buffer", "0"));
+        o.symbol = arg_value(argc, argv, "--symbol");
+        o.baseline_path = arg_value(argc, argv, "--baseline");
+        o.side = arg_value(argc, argv, "--side", "buy");
         o.execute = has_flag(argc, argv, "--execute");
         o.enable_orders = arg_value(argc, argv, "--enable-orders") == "yes";
         o.confirmed = arg_value(argc, argv, "--confirm-account") == o.account && !o.account.empty();
@@ -108,12 +128,34 @@ int main(int argc, char **argv) {
                 "[--journal FILE] [--execute --enable-orders yes --confirm-account ID]\n"
                 "The limit price is mandatory: a default price would be a guess.");
 
-        const auto instruments = load_instruments(o.instruments);
-        if (instruments.size() != 1)
-            throw std::invalid_argument("paper smoke test uses exactly one instrument");
-        const auto &instrument = instruments.front();
-        if (instrument.ticker != o.ticker)
-            throw std::invalid_argument("--ticker does not match the instrument file");
+        std::vector<Instrument> instruments;
+        {
+            std::istringstream files(o.instruments);
+            std::string file;
+            while (std::getline(files, file, ',')) {
+                if (file.empty())
+                    continue;
+                for (const auto &i : load_instruments(file))
+                    instruments.push_back(i);
+            }
+        }
+        if (instruments.empty())
+            throw std::invalid_argument("no instruments loaded from --instruments");
+        const Instrument *chosen = nullptr;
+        if (!o.symbol.empty()) {
+            for (const auto &i : instruments)
+                if (i.symbol == o.symbol)
+                    chosen = &i;
+            if (!chosen)
+                throw std::invalid_argument("--symbol " + o.symbol + " is not in the instrument files");
+        } else if (instruments.size() == 1) {
+            chosen = &instruments.front();
+        } else {
+            throw std::invalid_argument("several instruments loaded; pass --symbol to pick the one to trade");
+        }
+        const Instrument &instrument = *chosen;
+        if (!o.symbol.empty() && instrument.ticker != o.ticker)
+            o.ticker = instrument.ticker; // the file is authoritative, and only one file per symbol
 
         std::vector<std::string> allow;
         {
@@ -143,18 +185,36 @@ int main(int argc, char **argv) {
         limits.allowed_accounts = allow;
         limits.max_order_notional = o.max_notional;
         limits.max_outstanding_orders = 1;
+        limits.max_gross_notional = o.max_gross;
+        limits.max_account_gross_notional = o.max_account_gross;
+        limits.max_position_contracts = o.max_position;
+        limits.require_cash_coverage = instrument.asset_class == AssetClass::Stock;
+        limits.min_cash_buffer = o.min_cash_buffer;
         limits.ack_timeout_s = 20;
         limits.cancel_timeout_s = 20;
         limits.max_daily_realized_loss = 0; // this tool imposes no daily cap
 
         Order intent;
         intent.ticker = instrument.ticker;
-        intent.side = Side::Buy;
+        intent.side = o.side == "sell" ? Side::Sell : Side::Buy;
         intent.type = OrderType::Limit;
         intent.limit_price = o.limit_price;
         intent.quantity = o.quantity;
         intent.multiplier = instrument.multiplier;
         intent.client_key = "smoke-" + std::to_string(now_s());
+
+        // Approved external inventory, if any. Absent means the account must reconcile flat.
+        std::optional<ExternalBaseline> baseline;
+        const std::string baseline_path =
+            o.baseline_path.empty() ? default_baseline_path(o.account) : o.baseline_path;
+        if (std::filesystem::exists(baseline_path)) {
+            baseline = load_baseline(baseline_path, o.account, now_s(), limits.max_external_baseline_age_s);
+            line("external baseline", "loaded (" + std::to_string(baseline->holdings.size()) +
+                                          " approved holding(s), age " +
+                                          std::to_string((now_s() - baseline->updated_s) / 3600) + "h)");
+        } else {
+            line("external baseline", "none: the account must reconcile flat");
+        }
 
         heading("contract (file metadata; broker fields verified below)");
         line("symbol", instrument.symbol);
@@ -167,7 +227,8 @@ int main(int argc, char **argv) {
         line("limit tick aligned", is_tick_aligned(o.limit_price, instrument.tick_size) ? "yes" : "NO");
 
         heading("proposed order");
-        line("side / quantity", "BUY " + std::to_string(o.quantity) + " lot(s)");
+        line("side / quantity", (o.side == "sell" ? "SELL " : "BUY ") + std::to_string(o.quantity) +
+                                     (instrument.asset_class == AssetClass::Stock ? " share(s)" : " lot(s)"));
         line("type", "LMT (never market)");
         line("limit price", money(o.limit_price));
         line("notional @ limit", money(o.quantity * o.limit_price * instrument.multiplier) + " " +
@@ -183,10 +244,13 @@ int main(int argc, char **argv) {
 
         IbkrConfig config{o.host, o.port, o.client_id, o.account, !armed, o.currency, o.timeout, 30};
         IbkrBroker broker(config);
-        broker.add_instrument(instrument);
+        for (const auto &i : instruments)
+            broker.add_instrument(i);
         EventJournal journal(journal_path);
         ExecutionEngine engine(broker, journal, limits, o.account);
         engine.set_clock([] { return now_s(); });
+        if (baseline)
+            engine.set_external_baseline(*baseline);
 
         heading("live state (read-only)");
         engine.open();
@@ -207,8 +271,10 @@ int main(int argc, char **argv) {
 
         std::optional<ContractInfo> resolved;
         try {
-            const auto matches = broker.resolve_contracts(instrument.symbol, "FUT", instrument.exchange,
-                                                          ib_expiry(instrument.expiry), o.currency);
+            // Resolve broadly and match the instrument's con_id: a futures expiry in the
+            // file is the last trade date, which need not be the delivery month IBKR labels.
+            const auto matches = broker.resolve_contracts(instrument.symbol, sec_type(instrument.asset_class),
+                                                          instrument.exchange, "", o.currency);
             for (const auto &c : matches)
                 if (c.con_id == instrument.con_id)
                     resolved = c;
@@ -261,6 +327,19 @@ int main(int argc, char **argv) {
         line("projected position", money(verdict.projected_position) + " lot(s)");
         line("gross after", money(verdict.gross_after) + " " + o.currency);
         line("day / realised", verdict.trading_day + " / " + money(verdict.realized_today) + " " + o.currency);
+        line("strategy gross after", money(verdict.gross_after) + " " + o.currency +
+                                         (limits.max_gross_notional > 0 ? " (cap " + money(limits.max_gross_notional) + ")"
+                                                                        : ""));
+        line("external exposure", money(verdict.external_notional) + " " + o.currency +
+                                      (verdict.baseline_loaded ? " (approved baseline)" : " (no baseline)"));
+        line("account gross after", money(verdict.account_gross_after) + " " + o.currency +
+                                        (limits.max_account_gross_notional > 0
+                                             ? " (cap " + money(limits.max_account_gross_notional) + ")"
+                                             : " (no account cap set)"));
+        line("cash", verdict.cash_known ? money(verdict.cash) + " " + o.currency : "UNVERIFIED");
+        if (instrument.asset_class == AssetClass::Stock)
+            line("cash after", verdict.cash_known ? money(verdict.cash - verdict.notional) + " " + o.currency
+                                                  : "UNVERIFIED");
         line("engine verdict", verdict.allowed ? "PERMITTED" : "BLOCKED: " + verdict.reason);
 
         const bool metadata_ok = resolved.has_value();
@@ -282,8 +361,18 @@ int main(int argc, char **argv) {
                 std::cout << "  reason: limit price is not a multiple of the tick size\n";
         }
         std::cout << "A far-from-market limit is not a guarantee: price can move through it and fill.\n";
+        if (verdict.external_notional > 0)
+            std::cout << "Approved external holdings are measured, never traded: this run cannot close, "
+                         "reduce or offset them.\n";
         std::cout << "Margin: " << money(instrument.initial_margin) << " " << o.currency
                   << " per contract is a local assumption, not an IBKR margin figure.\n";
+
+        if (armed && ready)
+            std::cout << "\nIf this fills (partly or fully) the position is identified by client key "
+                         << intent.client_key
+                         << " and by the journal record that produced it; it is monitored only by "
+                            "reconciliation. Closing it needs a separate authorization - this tool has "
+                            "no flatten path.\n";
 
         if (!armed) {
             std::cout << "\nPREVIEW ONLY. No order sent.\n";
