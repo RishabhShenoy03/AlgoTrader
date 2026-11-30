@@ -174,6 +174,12 @@ CrtResult run_crt_backtest(const std::vector<Bar> &bars, const CrtConfig &config
     return result;
 }
 
+static std::string bps_text(double bps) {
+    std::ostringstream out;
+    out << std::defaultfloat << bps;
+    return out.str();
+}
+
 void write_crt_report(const std::string &directory, const CrtResult &result, const CrtConfig &config,
                       const std::string &source, const std::string &range_description) {
     std::filesystem::create_directories(directory);
@@ -220,7 +226,7 @@ void write_crt_report(const std::string &directory, const CrtResult &result, con
        << "- Source: " << source << "\n"
        << "- Candle: " << config.range_bars << " x 15m bars (4 hours of trading time)\n"
        << "- Max hold: " << config.max_hold_bars << " bars; quantity " << config.quantity << "\n"
-       << "- Costs: " << config.fee << " per side, " << config.slippage_bps << " bps slippage\n\n"
+       << "- Costs: " << config.fee << " per side, " << bps_text(config.slippage_bps) << " bps slippage\n\n"
        << "| Metric | Value |\n| --- | ---: |\n"
        << "| Setups taken | " << result.setups << " |\n"
        << "| Trades | " << result.trades.size() << " |\n"

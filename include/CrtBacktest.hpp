@@ -28,7 +28,7 @@ struct CrtConfig {
     std::size_t max_hold_bars{32}; // two candles
     double quantity{100};
     double fee{1.10};
-    int slippage_bps{5};
+    double slippage_bps{5.0};
     bool allow_shorts{true};
 };
 

@@ -554,6 +554,14 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
     return result;
 }
 
+// Print whole bps values without trailing zeros (2 not 2.00), so fractional slippage
+// can be declared without changing the text of existing integer-cost reports.
+static std::string bps_text(double bps) {
+    std::ostringstream out;
+    out << std::defaultfloat << bps;
+    return out.str();
+}
+
 void write_crt_clock_report(const std::string &directory, const CrtClockResult &result,
                             const CrtClockConfig &config, const std::string &source) {
     std::filesystem::create_directories(directory);
@@ -616,7 +624,7 @@ void write_crt_clock_report(const std::string &directory, const CrtClockResult &
        << "- Source: " << source << "\n"
        << "- Multiplier " << config.multiplier << ", tick " << config.tick_size << ", quantity "
        << config.quantity << "\n"
-       << "- Costs (assumption): " << config.fee << " per side, " << config.slippage_bps
+       << "- Costs (assumption): " << config.fee << " per side, " << bps_text(config.slippage_bps)
        << " bps slippage\n"
        << "- Cutoff: " << (config.cutoff_date.empty() ? "none" : config.cutoff_date + " ET") << "\n\n"
        << "| Metric | Value |\n| --- | ---: |\n"

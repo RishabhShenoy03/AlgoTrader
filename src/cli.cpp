@@ -198,7 +198,7 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
     config.tick_size = instrument.tick_size;
     config.quantity = number("--quantity", "1");
     config.fee = number("--fee", "2.50");
-    config.slippage_bps = static_cast<int>(number("--slippage-bps", "2"));
+    config.slippage_bps = number("--slippage-bps", "2");
     config.max_hold_hours = number("--max-hold-hours", "8");
     config.cutoff_date = value("--cutoff");
     if (args.contains("--long-only"))
@@ -316,7 +316,7 @@ int run_crt_backtest(const std::unordered_map<std::string, std::string> &args,
     config.max_hold_bars = static_cast<std::size_t>(number("--max-hold-bars", "32"));
     config.quantity = number("--quantity", "100");
     config.fee = number("--fee", "1.10");
-    config.slippage_bps = static_cast<int>(number("--slippage-bps", "5"));
+    config.slippage_bps = number("--slippage-bps", "5");
     if (args.contains("--long-only"))
         config.allow_shorts = false;
 
