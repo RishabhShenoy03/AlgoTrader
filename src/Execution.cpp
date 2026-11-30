@@ -384,6 +384,9 @@ ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
     out.external_notional = external_notional();
     out.external_notional_bound = external_notional_bound();
     out.external_marks = external_marks();
+    // Exposure is computed before the gates so a blocked preview still shows what it refused.
+    out.gross_after = managed_gross() + out.notional;
+    out.account_gross_after = out.gross_after + out.external_notional_bound;
     out.cash = cash_;
     out.cash_known = cash_known_;
     out.price_source = mark.source;
@@ -416,10 +419,8 @@ ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
     if (std::abs(external) > 1e-9 && out.projected_position * external < -1e-9)
         return block("order would offset an approved external holding in the same contract");
 
-    out.gross_after = managed_gross() + out.notional;
     if (limits_.max_gross_notional > 0 && out.gross_after > limits_.max_gross_notional + 1e-9)
         return block("strategy gross exposure limit");
-    out.account_gross_after = out.gross_after + out.external_notional_bound;
     if (limits_.max_account_gross_notional > 0 &&
         out.account_gross_after > limits_.max_account_gross_notional + 1e-9)
         return block("account gross exposure limit (includes external holdings)");

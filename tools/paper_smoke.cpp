@@ -80,7 +80,7 @@ struct Options {
     int port{}, client_id{93}, timeout{20}, seconds{90};
     std::uint64_t ticker{1};
     double quantity{1}, limit_price{}, max_notional{250000};
-    double max_gross{}, max_account_gross{}, max_position{}, min_cash_buffer{};
+    double max_gross{}, max_account_gross{}, max_position{}, min_cash_buffer{}, max_daily_loss{};
     bool execute{}, enable_orders{}, confirmed{};
 };
 
@@ -117,6 +117,7 @@ int main(int argc, char **argv) {
         o.max_account_gross = std::stod(arg_value(argc, argv, "--max-account-gross", "0"));
         o.max_position = std::stod(arg_value(argc, argv, "--max-position", "0"));
         o.min_cash_buffer = std::stod(arg_value(argc, argv, "--min-cash-buffer", "0"));
+        o.max_daily_loss = std::stod(arg_value(argc, argv, "--max-daily-loss", "0"));
         o.symbol = arg_value(argc, argv, "--symbol");
         o.baseline_path = arg_value(argc, argv, "--baseline");
         o.side = arg_value(argc, argv, "--side", "buy");
@@ -194,7 +195,7 @@ int main(int argc, char **argv) {
         limits.min_cash_buffer = o.min_cash_buffer;
         limits.ack_timeout_s = 20;
         limits.cancel_timeout_s = 20;
-        limits.max_daily_realized_loss = 0; // this tool imposes no daily cap
+        limits.max_daily_realized_loss = o.max_daily_loss; // 0 disables; realised-only by design
 
         Order intent;
         intent.ticker = instrument.ticker;
@@ -335,6 +336,10 @@ int main(int argc, char **argv) {
         line("projected position", money(verdict.projected_position) + " lot(s)");
         line("gross after", money(verdict.gross_after) + " " + o.currency);
         line("day / realised", verdict.trading_day + " / " + money(verdict.realized_today) + " " + o.currency);
+        line("daily loss cap", limits.max_daily_realized_loss > 0
+                                   ? money(limits.max_daily_realized_loss) + " " + o.currency +
+                                         " realised (not a bound on an open position)"
+                                   : "disabled");
         line("strategy gross after", money(verdict.gross_after) + " " + o.currency +
                                          (limits.max_gross_notional > 0 ? " (cap " + money(limits.max_gross_notional) + ")"
                                                                         : ""));
