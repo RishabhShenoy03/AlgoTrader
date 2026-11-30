@@ -285,7 +285,8 @@ int run_crt_clock(const std::unordered_map<std::string, std::string> &args,
               << "  skipped: double-sided " << result.skipped_double_sided << ", close-outside "
               << result.skipped_close_outside << ", open-position " << result.skipped_open_position
               << ", missing-entry " << result.skipped_missing_entry_bar << ", gap "
-              << result.skipped_gap_beyond_target << ", cutoff " << result.skipped_cutoff << '\n'
+              << result.skipped_gap_beyond_target << ", entry-beyond-level "
+              << result.skipped_entry_beyond_level << ", cutoff " << result.skipped_cutoff << '\n'
               << "  report " << directory << "/report.md\n";
     return 0;
 }

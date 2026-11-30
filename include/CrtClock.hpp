@@ -89,6 +89,7 @@ struct CrtClockResult {
     int skipped_double_sided{};
     int skipped_close_outside{};
     int skipped_gap_beyond_target{};
+    int skipped_entry_beyond_level{};
     int skipped_missing_entry_bar{};
     int skipped_open_position{};
     int skipped_cutoff{};

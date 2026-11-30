@@ -394,6 +394,21 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
             continue;
         }
 
+        // Slippage and adverse tick rounding move the fill away from the open. If that
+        // fill lands at or beyond the stop or the target, the position would begin
+        // already stopped, or already past the level it is supposed to reach; the
+        // execution model cannot represent that trade honestly. Reject it before the
+        // position exists instead of booking a fill the strategy could not have used.
+        const double entry_fill =
+            round_adverse(entry_bar.open * (1.0 + direction * slip), config.tick_size, direction, true);
+        const bool fill_beyond =
+            (direction == 1 && (entry_fill >= target || entry_fill <= stop)) ||
+            (direction == -1 && (entry_fill <= target || entry_fill >= stop));
+        if (fill_beyond) {
+            ++result.skipped_entry_beyond_level;
+            continue;
+        }
+
         // The permitted window is a predeclared schedule, not future observed bars.
         if (session_mode) {
             std::int64_t entry_epoch = 0;
@@ -432,8 +447,7 @@ CrtClockResult run_crt_clock(const std::vector<Bar> &bars, const CrtClockConfig 
         trade.stop = stop;
         trade.target = target;
         trade.entry_reference = entry_bar.open;
-        trade.entry = round_adverse(entry_bar.open * (1.0 + direction * slip), config.tick_size,
-                                    direction, true);
+        trade.entry = entry_fill;
 
         const std::size_t max_bars =
             static_cast<std::size_t>(std::max(1.0, config.max_hold_hours * 4));
@@ -617,6 +631,7 @@ void write_crt_clock_report(const std::string &directory, const CrtClockResult &
        << "| Skipped: missing entry bar | " << result.skipped_missing_entry_bar << " |\n"
        << "| Skipped: position already open | " << result.skipped_open_position << " |\n"
        << "| Skipped: gap beyond target/stop | " << result.skipped_gap_beyond_target << " |\n"
+       << "| Skipped: slipped entry at/beyond level | " << result.skipped_entry_beyond_level << " |\n"
        << "| Skipped: cutoff | " << result.skipped_cutoff << " |\n"
        << "| Skipped: hold would cross a session | " << result.skipped_session_end << " |\n"
        << "| Trades | " << result.trades.size() << " |\n"

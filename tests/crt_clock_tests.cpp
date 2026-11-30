@@ -477,10 +477,106 @@ void test_max_hold_must_be_a_bar_multiple() {
     const auto r = algo::run_crt_clock(bullish_fixture(), c);
     check(!r.ok, "a holding period off the 15-minute grid is refused");
 }
+// --- invalid slipped entries -------------------------------------------------------
+// The unslipped open can be inside both levels while the slippage-adjusted fill is not.
+// Such a fill cannot be traded as specified: it begins already past the target. The stop
+// cannot be crossed this way, because adverse slippage moves away from it, and an open
+// already at or beyond the stop is caught by the gap check first (asserted below).
+std::vector<algo::Bar> long_level_fixture(double entry_open) {
+    std::vector<algo::Bar> b; // range 100..110, sweep low 95 -> long; stop 95, target 110
+    add_bucket(b, "2026-01-05", 14, 30, 105, 110, 100, 106);
+    add_bucket(b, "2026-01-05", 18, 30, 104, 106, 101, 103, 15);
+    b.push_back(mk(stamp("2026-01-05", 22, 15), 103, 106, 95, 105));
+    b.push_back(mk(stamp("2026-01-05", 22, 30), entry_open, entry_open + 1, entry_open - 1, entry_open));
+    b.push_back(mk(stamp("2026-01-05", 22, 45), entry_open, entry_open + 1, entry_open - 1, entry_open));
+    return b;
+}
+
+std::vector<algo::Bar> short_level_fixture(double entry_open) {
+    std::vector<algo::Bar> b; // range 100..110, sweep high 115 -> short; stop 115, target 100
+    add_bucket(b, "2026-01-05", 14, 30, 105, 110, 100, 106);
+    add_bucket(b, "2026-01-05", 18, 30, 104, 106, 101, 103, 15);
+    b.push_back(mk(stamp("2026-01-05", 22, 15), 108, 115, 103, 104));
+    b.push_back(mk(stamp("2026-01-05", 22, 30), entry_open, entry_open + 1, entry_open - 1, entry_open));
+    b.push_back(mk(stamp("2026-01-05", 22, 45), entry_open, entry_open + 1, entry_open - 1, entry_open));
+    return b;
+}
+
+void test_long_entry_beyond_target_is_rejected() {
+    auto c = cfg();
+    c.slippage_bps = 600; // 104 * 1.06 = 110.24 -> 110.3, past the 110 target
+    auto r = algo::run_crt_clock(long_level_fixture(104), c);
+    check(r.ok, "long beyond-target run completes");
+    check(r.trades.empty(), "long fill beyond target creates no trade");
+    check(r.skipped_entry_beyond_level == 1, "long beyond-target entry has its own skip reason");
+    check(r.skipped_gap_beyond_target == 0, "long beyond-target entry is not a gap skip");
+}
+
+void test_long_entry_equal_to_target_is_rejected() {
+    auto c = cfg();
+    c.slippage_bps = 575; // 104 * 1.0575 = 109.98 -> 110.0, exactly the target
+    auto r = algo::run_crt_clock(long_level_fixture(104), c);
+    check(r.ok, "long target-equality run completes");
+    check(r.trades.empty(), "fill equal to the target is rejected, not accepted as a win");
+    check(r.skipped_entry_beyond_level == 1, "target-equality entry is counted");
+}
+
+void test_short_entry_beyond_target_is_rejected() {
+    auto c = cfg();
+    c.slippage_bps = 600; // 101 * 0.94 = 94.94 -> 94.9, past the 100 target
+    auto r = algo::run_crt_clock(short_level_fixture(101), c);
+    check(r.ok, "short beyond-target run completes");
+    check(r.trades.empty(), "short fill beyond target creates no trade");
+    check(r.skipped_entry_beyond_level == 1, "short beyond-target entry is counted");
+}
+
+void test_short_entry_equal_to_target_is_rejected() {
+    auto c = cfg();
+    c.slippage_bps = 94; // 101 * 0.9906 = 100.0506 -> 100.0, exactly the target
+    auto r = algo::run_crt_clock(short_level_fixture(101), c);
+    check(r.ok, "short target-equality run completes");
+    check(r.trades.empty(), "short fill equal to the target is rejected");
+    check(r.skipped_entry_beyond_level == 1, "short target-equality entry is counted");
+}
+
+void test_entry_at_stop_remains_a_gap_skip() {
+    auto c = cfg();
+    c.slippage_bps = 200;
+    auto l = algo::run_crt_clock(long_level_fixture(95.0), c); // open == stop
+    check(l.skipped_gap_beyond_target == 1 && l.skipped_entry_beyond_level == 0,
+          "long open at the stop is a gap skip, not an entry-beyond-level skip");
+    auto s = algo::run_crt_clock(short_level_fixture(115.0), c); // open == stop
+    check(s.skipped_gap_beyond_target == 1 && s.skipped_entry_beyond_level == 0,
+          "short open at the stop is a gap skip, not an entry-beyond-level skip");
+}
+
+void test_valid_slipped_entry_still_exits_on_entry_bar() {
+    auto c = cfg();
+    c.slippage_bps = 2;
+    auto b = long_level_fixture(104);
+    b[b.size() - 2] = mk(stamp("2026-01-05", 22, 30), 104, 111, 103, 110.5); // target hit at entry
+    auto r = algo::run_crt_clock(b, c);
+    check(r.ok && r.trades.size() == 1, "valid slipped entry still trades");
+    check(r.skipped_entry_beyond_level == 0, "valid slipped entry is not rejected");
+    const auto &t = r.trades.front();
+    near(t.entry, 104.1, "slipped entry fill rounds adversely");
+    check(t.bars_held == 1 && t.exit_reason == "target", "entry-bar target exit is preserved");
+    near(t.exit, 109.9, "target exit rounds adversely");
+    near(t.gross_pre_slippage, 600, "entry-bar exit gross");
+    near(t.slippage, 20, "entry-bar exit slippage");
+    near(t.net, 575, "entry-bar exit net");
+}
+
 } // namespace
 
 int main() {
     test_timezone_instants();
+    test_long_entry_beyond_target_is_rejected();
+    test_long_entry_equal_to_target_is_rejected();
+    test_short_entry_beyond_target_is_rejected();
+    test_short_entry_equal_to_target_is_rejected();
+    test_entry_at_stop_remains_a_gap_skip();
+    test_valid_slipped_entry_still_exits_on_entry_bar();
     test_duplicate_off_grid_and_missing();
     test_missing_bar_makes_candle_incomplete();
     test_missing_full_session_does_not_pair();
