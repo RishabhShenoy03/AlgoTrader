@@ -59,6 +59,7 @@ class IbkrBroker : public Broker {
     void request_snapshot() override;
     void poll() override;
     void set_callbacks(BrokerCallbacks) override;
+    void adopt(OrderId local_id, const std::string &client_key) override;
     static bool available() noexcept;
 
   private:

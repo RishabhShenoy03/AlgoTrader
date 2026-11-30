@@ -617,6 +617,26 @@ void IbkrBroker::cancel(OrderId id) {
     if (p.order_ids.contains(id))
         p.client.cancelOrder(p.order_ids.at(id), OrderCancel{});
 }
+// Restart recovery: the broker reports open orders by its own id, carrying our durable
+// orderRef. Re-register that pairing so later orderStatus/execDetails calls can be
+// attributed to the journaled order. Unknown keys are refused, never fabricated.
+void IbkrBroker::adopt(OrderId local_id, const std::string &client_key) {
+    auto &p = *impl_;
+    if (p.config.read_only)
+        throw std::runtime_error("cannot adopt orders in a read-only session");
+    for (auto &s : p.snapshot.open_orders) {
+        if (s.order.client_key != client_key)
+            continue;
+        const int broker = static_cast<int>(s.order.id);
+        algo::Order o = s.order;
+        o.id = local_id;
+        p.orders[broker] = o;
+        p.order_ids[local_id] = broker;
+        s.order.id = local_id; // snapshot now carries the local id the journal knows
+        return;
+    }
+    throw std::runtime_error("cannot adopt order " + client_key + ": not in broker open orders");
+}
 #else
 struct IbkrBroker::Impl {
     IbkrConfig config;
@@ -677,6 +697,9 @@ void IbkrBroker::submit(const Order &) {
     unavailable();
 }
 void IbkrBroker::cancel(OrderId) {
+    unavailable();
+}
+void IbkrBroker::adopt(OrderId, const std::string &) {
     unavailable();
 }
 #endif

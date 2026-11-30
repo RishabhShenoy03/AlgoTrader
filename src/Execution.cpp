@@ -1,0 +1,691 @@
+#include "Execution.hpp"
+#include <algorithm>
+#include <cmath>
+#include <ctime>
+#include <filesystem>
+#include <sstream>
+#include <stdexcept>
+
+namespace algo {
+namespace {
+
+const char *status_name(ExecStatus s) {
+    switch (s) {
+    case ExecStatus::Intent: return "intent";
+    case ExecStatus::Submitting: return "submitting";
+    case ExecStatus::Acknowledged: return "acknowledged";
+    case ExecStatus::PartiallyFilled: return "partially_filled";
+    case ExecStatus::Filled: return "filled";
+    case ExecStatus::CancelPending: return "cancel_pending";
+    case ExecStatus::Cancelled: return "cancelled";
+    case ExecStatus::Rejected: return "rejected";
+    case ExecStatus::Quarantined: return "quarantined";
+    }
+    return "unknown";
+}
+
+ExecStatus status_from_int(int v) {
+    if (v < 0 || v > static_cast<int>(ExecStatus::Quarantined))
+        throw std::runtime_error("invalid execution status in journal");
+    return static_cast<ExecStatus>(v);
+}
+
+bool working(ExecStatus s) {
+    return s == ExecStatus::Intent || s == ExecStatus::Submitting || s == ExecStatus::Acknowledged ||
+           s == ExecStatus::PartiallyFilled || s == ExecStatus::CancelPending;
+}
+
+// Journal payload fields are '|' separated; free text must not smuggle a separator.
+std::string clean(std::string text) {
+    for (char &c : text)
+        if (c == '|' || c == '\n' || c == '\r')
+            c = '/';
+    return text;
+}
+
+std::vector<std::string> split(const std::string &payload) {
+    std::vector<std::string> out;
+    std::istringstream in(payload);
+    std::string field;
+    while (std::getline(in, field, '|'))
+        out.push_back(field);
+    return out;
+}
+
+double number(const std::string &field, const char *what) {
+    std::size_t used{};
+    double v = std::stod(field, &used);
+    if (used != field.size() || !std::isfinite(v))
+        throw std::runtime_error(std::string("invalid ") + what + " in journal");
+    return v;
+}
+
+long broker_id(const std::string &field) {
+    std::size_t used{};
+    const long v = std::stol(field, &used);
+    if (used != field.size() || v < 0)
+        throw std::runtime_error("invalid broker order id in journal");
+    return v;
+}
+
+} // namespace
+
+std::string to_string(ExecStatus s) { return status_name(s); }
+
+std::string to_string(ExecResult r) {
+    switch (r) {
+    case ExecResult::Submitted: return "submitted";
+    case ExecResult::Duplicate: return "duplicate";
+    case ExecResult::Blocked: return "blocked";
+    case ExecResult::Failed: return "failed";
+    }
+    return "unknown";
+}
+
+bool is_terminal(ExecStatus s) {
+    return s == ExecStatus::Filled || s == ExecStatus::Cancelled || s == ExecStatus::Rejected;
+}
+
+void require_paper_account(const std::string &account, const std::vector<std::string> &allowed) {
+    if (account.empty())
+        throw std::invalid_argument("paper execution requires an explicit account id");
+    if (!account.starts_with("DU"))
+        throw std::invalid_argument("refusing non-paper account '" + account +
+                                    "': paper execution requires a DU paper account");
+    if (allowed.empty())
+        throw std::invalid_argument("paper account allowlist is empty; refusing to trade on '" +
+                                    account + "'");
+    if (std::find(allowed.begin(), allowed.end(), account) == allowed.end())
+        throw std::invalid_argument("account '" + account + "' is not in the paper allowlist");
+    for (const auto &entry : allowed)
+        if (!entry.starts_with("DU"))
+            throw std::invalid_argument("allowlist entry '" + entry +
+                                        "' is not a paper account; live ids are never accepted");
+}
+
+ExecutionEngine::ExecutionEngine(Broker &broker, EventJournal &journal, ExecLimits limits,
+                                 std::string account, std::string kill_file)
+    : broker_(broker), journal_(journal), limits_(std::move(limits)), account_(std::move(account)),
+      kill_file_(std::move(kill_file)),
+      clock_([] { return static_cast<std::int64_t>(std::time(nullptr)); }) {
+    require_paper_account(account_, limits_.allowed_accounts);
+    if (!std::isfinite(limits_.max_order_notional) || limits_.max_order_notional <= 0 ||
+        limits_.max_outstanding_orders < 0 || limits_.ack_timeout_s <= 0 ||
+        limits_.cancel_timeout_s <= 0 || !std::isfinite(limits_.max_daily_realized_loss) ||
+        limits_.max_daily_realized_loss < 0)
+        throw std::invalid_argument("invalid execution limits");
+}
+
+void ExecutionEngine::set_risk_gate(RiskGate gate) { gate_ = std::move(gate); }
+
+void ExecutionEngine::set_clock(Clock clock) { clock_ = std::move(clock); }
+
+void ExecutionEngine::open() {
+    journal_.open();
+    replay();
+    if (!kill_file_.empty() && std::filesystem::exists(kill_file_)) {
+        halted_ = true;
+        halt_reason_ = "kill switch file present: " + kill_file_;
+    }
+    // The engine is the sole consumer of broker callbacks in this pipeline: status,
+    // fills and commissions are journaled before they are applied.
+    BrokerCallbacks c;
+    c.on_order = [this](const OrderUpdate &u) { on_update(u, clock_()); };
+    c.on_fill = [this](const Fill &f) { on_fill(f, clock_()); };
+    c.on_commission = [this](const Commission &m) { on_commission(m); };
+    c.on_snapshot = [this](const BrokerSnapshot &s) {
+        try {
+            reconcile(s, clock_());
+        } catch (const std::exception &e) {
+            fail_closed(std::string("snapshot reconciliation failed: ") + e.what());
+        }
+    };
+    c.on_error = [this](const std::string &e) { fail_closed(e); };
+    broker_.set_callbacks(std::move(c));
+    opened_ = true;
+}
+
+void ExecutionEngine::replay() {
+    for (const auto &r : journal_.replay()) {
+        const auto f = split(r.payload);
+        if (r.type == "exec_intent") {
+            if (f.size() != 9)
+                throw std::runtime_error("malformed intent record");
+            ExecOrder o;
+            o.client_key = f[0];
+            o.order.ticker = std::stoull(f[1]);
+            o.order.side = f[2] == "buy" ? Side::Buy : Side::Sell;
+            o.order.type = f[3] == "limit" ? OrderType::Limit : OrderType::Market;
+            o.order.quantity = number(f[4], "quantity");
+            const double limit = number(f[5], "limit");
+            if (limit > 0)
+                o.order.limit_price = limit;
+            o.order.multiplier = number(f[6], "multiplier");
+            o.created_s = static_cast<std::int64_t>(number(f[7], "timestamp"));
+            o.order.id = static_cast<OrderId>(number(f[8], "local order id"));
+            o.updated_s = o.created_s;
+            o.order.client_key = o.client_key;
+            orders_[o.client_key] = o;
+        } else if (r.type == "exec_submitted") {
+            if (f.size() != 2)
+                throw std::runtime_error("malformed submit record");
+            auto &o = require(f[0]);
+            o.broker_order_id = broker_id(f[1]); // informational: broker ids reset per session
+        } else if (r.type == "exec_status") {
+            if (f.size() < 4)
+                throw std::runtime_error("malformed status record");
+            auto &o = require(f[0]);
+            o.status = status_from_int(std::stoi(f[1]));
+            o.filled = number(f[2], "filled quantity");
+            o.avg_price = number(f[3], "average price");
+            if (f.size() > 4 && !f[4].empty())
+                o.note = f[4];
+        } else if (r.type == "exec_fill") {
+            if (f.size() != 5)
+                throw std::runtime_error("malformed fill record");
+            const auto &o = require(f[0]);
+            by_exec_id_[f[1]] = o.client_key;
+            apply_fill(o.order.ticker, f[4] == "buy" ? Side::Buy : Side::Sell, number(f[2], "fill quantity"),
+                       number(f[3], "fill price"), o.order.multiplier);
+        } else if (r.type == "exec_commission") {
+            if (f.size() != 2)
+                throw std::runtime_error("malformed commission record");
+            commissions_[f[0]] = number(f[1], "commission");
+            commission_total_ = 0;
+            for (const auto &[id, amount] : commissions_)
+                commission_total_ += amount;
+        } else if (r.type == "exec_quarantine") {
+            auto &o = require(f[0]);
+            o.status = ExecStatus::Quarantined;
+            o.note = f.size() > 1 ? f[1] : std::string{};
+        } else if (r.type == "exec_kill") {
+            halted_ = true;
+            halt_reason_ = f.empty() ? "killed" : f[0];
+        } else if (r.type == "exec_resume") {
+            halted_ = false;
+            halt_reason_.clear();
+        }
+    }
+    // Anything still working was interrupted mid-flight: its submit may or may not have
+    // reached the broker. Quarantine it rather than assume either way.
+    bool unresolved = false;
+    for (auto &[key, o] : orders_) {
+        if (working(o.status)) {
+            o.status = ExecStatus::Quarantined;
+            o.note = "state unknown after restart; reconcile before trading";
+        }
+        if (o.status == ExecStatus::Quarantined)
+            unresolved = true;
+    }
+    if (unresolved) {
+        halted_ = true;
+        halt_reason_ = "unresolved order from a previous session; reconcile before trading";
+    }
+}
+
+void ExecutionEngine::journal_exec(const ExecOrder &o, const std::string &type,
+                                   const std::string &extra) {
+    std::string payload;
+    if (type == "exec_intent") {
+        std::ostringstream p;
+        p << o.client_key << '|' << o.order.ticker << '|' << (o.order.side == Side::Buy ? "buy" : "sell")
+          << '|' << (o.order.type == OrderType::Limit ? "limit" : "market") << '|' << o.order.quantity
+          << '|' << o.order.limit_price.value_or(0.0) << '|' << o.order.multiplier << '|' << o.created_s
+          << '|' << o.order.id;
+        payload = p.str();
+    } else if (type == "exec_status") {
+        std::ostringstream p;
+        p << o.client_key << '|' << static_cast<int>(o.status) << '|' << o.filled << '|' << o.avg_price
+          << '|' << clean(o.note);
+        payload = p.str();
+    } else if (type == "exec_submitted") {
+        payload = o.client_key + "|" + std::to_string(o.broker_order_id);
+    } else if (type == "exec_quarantine") {
+        payload = o.client_key + "|" + clean(o.note);
+    } else {
+        payload = clean(extra);
+    }
+    journal_.append({0, std::to_string(o.updated_s), type, payload});
+}
+
+ExecOrder &ExecutionEngine::require(const std::string &client_key) {
+    auto it = orders_.find(client_key);
+    if (it == orders_.end())
+        throw std::runtime_error("unknown client order key: " + client_key);
+    return it->second;
+}
+
+void ExecutionEngine::set_state(ExecOrder &o, ExecStatus status, std::int64_t now_s, std::string note) {
+    o.status = status;
+    o.updated_s = now_s;
+    if (!note.empty())
+        o.note = std::move(note);
+    journal_exec(o, "exec_status");
+}
+
+void ExecutionEngine::fail_closed(const std::string &reason) {
+    halted_ = true;
+    halt_reason_ = reason;
+    journal_.append({0, "0", "exec_kill", clean(reason)});
+}
+
+bool ExecutionEngine::outstanding_exceeded() const {
+    int count = 0;
+    for (const auto &[key, o] : orders_)
+        if (working(o.status))
+            ++count;
+    return count >= limits_.max_outstanding_orders;
+}
+
+bool ExecutionEngine::healthy() const {
+    if (halted_)
+        return false;
+    for (const auto &[key, o] : orders_)
+        if (o.status == ExecStatus::Quarantined || o.status == ExecStatus::Submitting ||
+            o.status == ExecStatus::Intent)
+            return false;
+    return true;
+}
+
+ExecResult ExecutionEngine::submit(Order intent, double price, bool price_fresh, std::int64_t now_s) {
+    block_reason_.clear();
+    if (!opened_)
+        throw std::logic_error("execution engine not opened");
+    if (halted_) {
+        block_reason_ = "halted: " + halt_reason_;
+        return ExecResult::Blocked;
+    }
+    if (!std::isfinite(intent.quantity) || intent.quantity <= 0 || !std::isfinite(intent.multiplier) ||
+        intent.multiplier <= 0) {
+        block_reason_ = "invalid quantity or multiplier";
+        return ExecResult::Blocked;
+    }
+    if (!std::isfinite(price) || price <= 0 || !price_fresh) {
+        block_reason_ = "stale or invalid price";
+        return ExecResult::Blocked;
+    }
+
+    if (intent.client_key.empty()) {
+        std::string key;
+        do {
+            key = "paper-" + std::to_string(orders_.size() + 1);
+        } while (orders_.contains(key));
+        intent.client_key = key;
+    }
+    // Idempotency: a key that exists in any state is refused. No resubmission, ever.
+    if (orders_.contains(intent.client_key))
+        return ExecResult::Duplicate;
+    if (outstanding_exceeded()) {
+        block_reason_ = "maximum outstanding orders reached";
+        return ExecResult::Blocked;
+    }
+
+    const double estimate = intent.type == OrderType::Limit && intent.limit_price
+                                ? *intent.limit_price
+                                : price;
+    const double notional = intent.quantity * estimate * intent.multiplier;
+    if (!std::isfinite(notional) || notional > limits_.max_order_notional) {
+        block_reason_ = "order notional limit";
+        return ExecResult::Blocked;
+    }
+    if (limits_.max_position_contracts > 0) {
+        double working_qty = 0;
+        for (const auto &[key, o] : orders_)
+            if (o.order.ticker == intent.ticker && working(o.status))
+                working_qty += o.order.side == Side::Buy ? o.order.quantity - o.filled
+                                                         : o.filled - o.order.quantity;
+        const double projected = position(intent.ticker) + working_qty +
+                                 (intent.side == Side::Buy ? intent.quantity : -intent.quantity);
+        if (std::abs(projected) > limits_.max_position_contracts + 1e-9) {
+            block_reason_ = "position size limit";
+            return ExecResult::Blocked;
+        }
+    }
+    if (limits_.max_gross_notional > 0) {
+        double gross = 0;
+        for (const auto &[ticker, pos] : book_)
+            gross += std::abs(pos.quantity) * pos.average * pos.multiplier;
+        if (gross + notional > limits_.max_gross_notional + 1e-9) {
+            block_reason_ = "gross exposure limit";
+            return ExecResult::Blocked;
+        }
+    }
+    if (limits_.max_daily_realized_loss > 0 && realized_pnl() <= -limits_.max_daily_realized_loss) {
+        block_reason_ = "daily realised loss limit";
+        return ExecResult::Blocked;
+    }
+    if (gate_) {
+        if (auto reason = gate_(intent)) {
+            block_reason_ = *reason;
+            return ExecResult::Blocked;
+        }
+    }
+
+    if (intent.id == 0) {
+        OrderId next = 1;
+        for (const auto &[k, existing] : orders_)
+            next = std::max(next, static_cast<OrderId>(existing.order.id + 1));
+        intent.id = next;
+    }
+    ExecOrder o;
+    o.client_key = intent.client_key;
+    o.order = intent;
+    o.order.client_key = intent.client_key;
+    o.created_s = now_s;
+    o.updated_s = now_s;
+    journal_exec(o, "exec_intent");
+    orders_[o.client_key] = o;
+
+    auto &live = orders_.at(o.client_key);
+    by_local_id_[live.order.id] = live.client_key;
+    set_state(live, ExecStatus::Submitting, now_s);
+    try {
+        broker_.submit(live.order);
+    } catch (const std::exception &e) {
+        live.note = std::string("submit raised: ") + e.what();
+        set_state(live, ExecStatus::Quarantined, now_s);
+        journal_exec(live, "exec_quarantine");
+        fail_closed("submit outcome unknown for " + live.client_key + ": " + e.what());
+        return ExecResult::Failed;
+    }
+    return ExecResult::Submitted;
+}
+
+void ExecutionEngine::cancel(const std::string &client_key, std::int64_t now_s) {
+    auto &o = require(client_key);
+    if (is_terminal(o.status) || o.status == ExecStatus::Quarantined)
+        return;
+    set_state(o, ExecStatus::CancelPending, now_s);
+    try {
+        broker_.cancel(o.order.id);
+    } catch (const std::exception &e) {
+        o.note = std::string("cancel raised: ") + e.what();
+        set_state(o, ExecStatus::Quarantined, now_s);
+        journal_exec(o, "exec_quarantine");
+        fail_closed("cancel outcome unknown for " + client_key + ": " + e.what());
+    }
+}
+
+void ExecutionEngine::on_update(const OrderUpdate &update, std::int64_t now_s) {
+    auto it = by_local_id_.find(update.order_id);
+    if (it == by_local_id_.end()) {
+        fail_closed("status update for unknown broker order id " + std::to_string(update.order_id));
+        return;
+    }
+    auto &o = require(it->second);
+    if (is_terminal(o.status))
+        return;
+    if (update.filled_quantity < o.filled - 1e-9 || update.filled_quantity > o.order.quantity + 1e-9) {
+        fail_closed("invalid cumulative fill for " + o.client_key);
+        return;
+    }
+    // Quantity is booked from execution reports only. orderStatus's cumulative filled
+    // figure is a cross-check: applying both would double count a fill.
+    ExecStatus next = o.status;
+    switch (update.status) {
+    case OrderStatus::PendingSubmit: next = ExecStatus::Submitting; break;
+    case OrderStatus::Submitted:
+        next = o.filled > 0 ? ExecStatus::PartiallyFilled : ExecStatus::Acknowledged;
+        break;
+    case OrderStatus::PartiallyFilled: next = ExecStatus::PartiallyFilled; break;
+    case OrderStatus::Filled:
+        if (o.filled < o.order.quantity - 1e-9) {
+            o.note = "broker reports filled but executions are missing";
+            set_state(o, ExecStatus::Quarantined, now_s);
+            journal_exec(o, "exec_quarantine");
+            fail_closed("filled order " + o.client_key + " has no matching execution report");
+            return;
+        }
+        next = ExecStatus::Filled;
+        break;
+    case OrderStatus::PendingCancel: next = ExecStatus::CancelPending; break;
+    case OrderStatus::Cancelled: next = ExecStatus::Cancelled; break;
+    case OrderStatus::Rejected: next = ExecStatus::Rejected; break;
+    case OrderStatus::Unknown: return; // never overwrite a known state with an unknown one
+    }
+    if (o.filled >= o.order.quantity - 1e-9 && next != ExecStatus::CancelPending)
+        next = ExecStatus::Filled;
+    set_state(o, next, now_s, update.reason);
+}
+
+void ExecutionEngine::on_fill(const Fill &fill, std::int64_t now_s) {
+    auto known = by_exec_id_.find(fill.execution_id);
+    if (known != by_exec_id_.end())
+        return; // duplicate execution report; already applied
+    std::string key;
+    for (const auto &[k, o] : orders_)
+        if (static_cast<long>(o.order.id) == static_cast<long>(fill.order_id))
+            key = k;
+    if (key.empty()) {
+        fail_closed("execution " + fill.execution_id + " does not match a journaled order");
+        return;
+    }
+    auto &o = require(key);
+    if (fill.quantity <= 0 || o.filled + fill.quantity > o.order.quantity + 1e-9) {
+        fail_closed("execution quantity exceeds order for " + o.client_key);
+        return;
+    }
+    const double prior = o.filled;
+    o.filled += fill.quantity;
+    o.avg_price = (o.avg_price * prior + fill.price * fill.quantity) / o.filled;
+    o.updated_s = now_s;
+    by_exec_id_[fill.execution_id] = o.client_key;
+    if (o.filled >= o.order.quantity - 1e-9)
+        o.status = ExecStatus::Filled;
+    else if (o.status != ExecStatus::CancelPending)
+        o.status = ExecStatus::PartiallyFilled;
+    journal_exec(o, "exec_status");
+    journal_.append({0, std::to_string(now_s), "exec_fill",
+                     o.client_key + "|" + clean(fill.execution_id) + "|" + std::to_string(fill.quantity) +
+                         "|" + std::to_string(fill.price) + "|" + (fill.side == Side::Buy ? "buy" : "sell")});
+    apply_fill(o.order.ticker, fill.side, fill.quantity, fill.price, o.order.multiplier);
+}
+
+void ExecutionEngine::on_commission(const Commission &commission) {
+    // A commission report can arrive before the execution it belongs to. Record it and
+    // attribute it when the execution lands; halting here would fail a healthy session.
+    auto it = by_exec_id_.find(commission.execution_id);
+    if (it == by_exec_id_.end()) {
+        commissions_[commission.execution_id] = commission.amount;
+        commission_total_ = 0;
+        for (const auto &[id, amount] : commissions_)
+            commission_total_ += amount;
+        journal_.append({0, "0", "exec_commission",
+                         clean(commission.execution_id) + "|" + std::to_string(commission.amount)});
+        return;
+    }
+    commissions_[commission.execution_id] = commission.amount;
+    commission_total_ = 0;
+    for (const auto &[id, amount] : commissions_)
+        commission_total_ += amount;
+    auto &o = require(it->second);
+    o.commission = 0;
+    for (const auto &[id, amount] : commissions_)
+        if (by_exec_id_.at(id) == o.client_key)
+            o.commission += amount;
+    journal_.append({0, std::to_string(o.updated_s), "exec_commission",
+                     clean(commission.execution_id) + "|" + std::to_string(commission.amount)});
+}
+
+void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now_s) {
+    if (!snapshot.complete)
+        throw std::runtime_error("reconciliation requires a complete broker snapshot");
+    if (snapshot.account != account_)
+        throw std::runtime_error("snapshot account '" + snapshot.account + "' does not match '" +
+                                 account_ + "'");
+
+    // Every open order the broker reports must be one we journaled.
+    for (const auto &open : snapshot.open_orders) {
+        if (!orders_.contains(open.order.client_key)) {
+            fail_closed("external order in paper account: " + open.order.client_key);
+            throw std::runtime_error("external order detected; reconcile manually in TWS");
+        }
+    }
+    // Adopt what the broker still shows working, quarantine what it does not.
+    for (auto &[key, o] : orders_) {
+        if (is_terminal(o.status) || o.status == ExecStatus::Acknowledged ||
+            o.status == ExecStatus::PartiallyFilled)
+            continue;
+        const auto match = std::find_if(snapshot.open_orders.begin(), snapshot.open_orders.end(),
+                                        [&](const OrderState &s) { return s.order.client_key == key; });
+        if (match == snapshot.open_orders.end()) {
+            if (o.status == ExecStatus::Intent)
+                continue; // never reached the broker
+            o.status = ExecStatus::Quarantined;
+            o.note = "not present in broker open orders; state unknown";
+            journal_exec(o, "exec_quarantine");
+            continue;
+        }
+        // Re-attach our local id so fills and status updates can be attributed again.
+        o.broker_order_id = static_cast<long>(match->order.id);
+        by_local_id_[o.order.id] = key;
+        broker_.adopt(o.order.id, key);
+        o.filled = std::max(o.filled, match->filled_quantity);
+        o.updated_s = now_s;
+        o.status = o.filled > 0 ? ExecStatus::PartiallyFilled : ExecStatus::Acknowledged;
+        journal_exec(o, "exec_status");
+    }
+
+    // Positions must be explainable by the journal.
+    if (!positions_match(snapshot)) {
+        fail_closed("position in broker account that the journal cannot account for");
+        throw std::runtime_error("position reconciliation mismatch; do not trade until resolved");
+    }
+    for (const auto &[ticker, qty] : snapshot.positions) {
+        if (std::abs(qty) > 1e-9 && std::abs(qty - position(ticker)) > 1e-9) {
+            fail_closed("position mismatch for ticker " + std::to_string(ticker));
+            throw std::runtime_error("position reconciliation mismatch; do not trade until resolved");
+        }
+    }
+    halted_ = false;
+    halt_reason_.clear();
+    journal_.append({0, std::to_string(now_s), "exec_resume", "reconciled"});
+}
+
+void ExecutionEngine::tick(std::int64_t now_s) {
+    for (auto &[key, o] : orders_) {
+        if (o.status == ExecStatus::Submitting && now_s - o.updated_s > limits_.ack_timeout_s) {
+            o.note = "no acknowledgement within " + std::to_string(limits_.ack_timeout_s) + "s";
+            set_state(o, ExecStatus::Quarantined, now_s);
+            journal_exec(o, "exec_quarantine");
+            fail_closed("unacknowledged order " + key + "; not resent, reconcile manually");
+        } else if (o.status == ExecStatus::CancelPending &&
+                   now_s - o.updated_s > limits_.cancel_timeout_s) {
+            o.note = "cancel not confirmed within " + std::to_string(limits_.cancel_timeout_s) + "s";
+            set_state(o, ExecStatus::Quarantined, now_s);
+            journal_exec(o, "exec_quarantine");
+            fail_closed("unconfirmed cancel for " + key + "; reconcile manually");
+        }
+    }
+}
+
+void ExecutionEngine::kill(std::string reason) {
+    if (reason.empty())
+        reason = "operator kill";
+    fail_closed(reason);
+}
+
+void ExecutionEngine::resume() {
+    for (const auto &[key, o] : orders_)
+        if (o.status == ExecStatus::Quarantined || o.status == ExecStatus::Submitting)
+            throw std::runtime_error("cannot resume while " + key + " is unresolved");
+    halted_ = false;
+    halt_reason_.clear();
+    journal_.append({0, "0", "exec_resume", "operator"});
+}
+
+std::vector<ExecOrder> ExecutionEngine::orders() const {
+    std::vector<ExecOrder> out;
+    for (const auto &[key, o] : orders_)
+        out.push_back(o);
+    return out;
+}
+
+std::vector<ExecOrder> ExecutionEngine::unresolved() const {
+    std::vector<ExecOrder> out;
+    for (const auto &[key, o] : orders_)
+        if (!is_terminal(o.status))
+            out.push_back(o);
+    return out;
+}
+
+std::optional<ExecOrder> ExecutionEngine::find(const std::string &client_key) const {
+    auto it = orders_.find(client_key);
+    if (it == orders_.end())
+        return std::nullopt;
+    return it->second;
+}
+
+double ExecutionEngine::position(std::uint64_t ticker) const {
+    auto it = book_.find(ticker);
+    return it == book_.end() ? 0.0 : it->second.quantity;
+}
+
+double ExecutionEngine::realized_pnl(std::uint64_t ticker) const {
+    auto it = realized_by_ticker_.find(ticker);
+    const double gross = it == realized_by_ticker_.end() ? 0.0 : it->second;
+    double fees = 0;
+    for (const auto &[id, amount] : commissions_) {
+        auto owner = by_exec_id_.find(id);
+        if (owner == by_exec_id_.end())
+            continue;
+        auto order = orders_.find(owner->second);
+        if (order != orders_.end() && order->second.order.ticker == ticker)
+            fees += amount;
+    }
+    return gross - fees;
+}
+
+double ExecutionEngine::realized_pnl() const {
+    double total = 0;
+    for (const auto &[ticker, gross] : realized_by_ticker_)
+        total += gross;
+    return total - commission_total_;
+}
+
+bool ExecutionEngine::positions_match(const BrokerSnapshot &snapshot) const {
+    for (const auto &[ticker, book] : book_) {
+        auto it = snapshot.positions.find(ticker);
+        const double broker = it == snapshot.positions.end() ? 0.0 : it->second;
+        if (std::abs(broker - book.quantity) > 1e-9)
+            return false;
+    }
+    for (const auto &[ticker, qty] : snapshot.positions) {
+        if (std::abs(qty) <= 1e-9 || book_.contains(ticker))
+            continue;
+        return false; // broker holds something we never traded
+    }
+    return true;
+}
+
+void ExecutionEngine::apply_fill(const std::uint64_t ticker, Side side, double quantity, double price,
+                                 double multiplier) {
+    auto &pos = book_[ticker];
+    pos.multiplier = multiplier;
+    const double signed_qty = side == Side::Buy ? quantity : -quantity;
+    if (pos.quantity == 0 || (pos.quantity > 0) == (signed_qty > 0)) {
+        const double total = pos.quantity + signed_qty;
+        pos.average = (pos.average * std::abs(pos.quantity) + price * quantity) /
+                      (std::abs(pos.quantity) + quantity);
+        pos.quantity = total;
+        if (std::abs(pos.quantity) < 1e-12) {
+            pos.quantity = 0;
+            pos.average = 0;
+        }
+        return;
+    }
+    // Reducing (or flipping) the position realises P&L on the closed quantity.
+    const double closing = std::min(std::abs(pos.quantity), quantity);
+    const double direction = pos.quantity > 0 ? 1.0 : -1.0;
+    realized_by_ticker_[ticker] += (price - pos.average) * closing * multiplier * direction;
+    const double before = pos.quantity;
+    pos.quantity += signed_qty;
+    if (std::abs(pos.quantity) < 1e-12) {
+        pos.quantity = 0;
+        pos.average = 0;
+    } else if ((before > 0) != (pos.quantity > 0)) {
+        pos.average = price; // flipped through flat
+    }
+}
+
+} // namespace algo

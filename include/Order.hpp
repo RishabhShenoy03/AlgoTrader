@@ -29,6 +29,9 @@ struct Order {
     double quantity{};
     std::optional<double> limit_price;
     std::string created_at; // UTC timestamp; replay uses a documented session clock.
+    // Contract multiplier for notional and realised-P&L maths. Appended last with a
+    // default so existing brace initialisers keep their meaning.
+    double multiplier{1.0};
 };
 
 struct OrderUpdate {

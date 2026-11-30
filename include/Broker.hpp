@@ -47,5 +47,9 @@ class Broker {
     virtual void poll() = 0;
     // Install callbacks before connecting; callbacks must not outlive owners.
     virtual void set_callbacks(BrokerCallbacks callbacks) = 0;
+    // Re-attach a durable order to the broker's own id after a restart, so fills and
+    // status updates can be attributed again. Recovery only; an adapter that cannot do it
+    // leaves the default no-op, and reconciliation then fails closed instead of guessing.
+    virtual void adopt(OrderId, const std::string &) {}
 };
 } // namespace algo
