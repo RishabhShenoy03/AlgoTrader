@@ -103,14 +103,19 @@ def test_plan_dst():
         sessions = S.read_schedule(path)
         instants = S.plan_instants(sessions, dt.date(2026, 10, 29), dt.date(2026, 11, 1),
                                    pre_seconds=0, post_seconds=0, step_seconds=60)
-        by_kind = [(sid, inst) for sid, inst, kind in instants if kind == "entry"]
-        first = [i for s, i in by_kind if s == "2026-10-29"]
-        second = [i for s, i in by_kind if s == "2026-11-01"]
+        by_kind = [(sid, intended, sample_at) for sid, intended, sample_at, kind in instants if kind == "entry"]
+        first = [(i, sam) for s, i, sam in by_kind if s == "2026-10-29"]
+        second = [(i, sam) for s, i, sam in by_kind if s == "2026-11-01"]
         check(len(first) == 3 and len(second) == 3, "three entry instants per session")
-        check(S.iso(first[0]) == "2026-10-30T06:00:00Z", f"EDT 02:00 ET entry (got {S.iso(first[0])})")
-        check(S.iso(second[0]) == "2026-11-02T07:00:00Z", f"EST 02:00 ET entry (got {S.iso(second[0])})")
-        check(first[0].astimezone(S.ET).strftime("%H:%M") == "02:00", "EDT entry is 02:00 local")
-        check(second[0].astimezone(S.ET).strftime("%H:%M") == "02:00", "EST entry is 02:00 local")
+        check(S.iso(first[0][0]) == "2026-10-30T06:00:00Z", f"EDT 02:00 ET entry (got {S.iso(first[0][0])})")
+        check(S.iso(second[0][0]) == "2026-11-02T07:00:00Z", f"EST 02:00 ET entry (got {S.iso(second[0][0])})")
+        check(first[0][0].astimezone(S.ET).strftime("%H:%M") == "02:00", "EDT entry is 02:00 local")
+        check(second[0][0].astimezone(S.ET).strftime("%H:%M") == "02:00", "EST entry is 02:00 local")
+        # the sample is requested a delay after the intended market time, in both regimes
+        check((first[0][1] - first[0][0]).total_seconds() == 900, "EDT sample offset applied")
+        check((second[0][1] - second[0][0]).total_seconds() == 900, "EST sample offset applied")
+        check(first[0][1].astimezone(S.ET).strftime("%H:%M") == "02:15", "EDT sampling happens at 02:15 ET")
+        check(second[0][1].astimezone(S.ET).strftime("%H:%M") == "02:15", "EST sampling happens at 02:15 ET")
 
 
 def test_plan_window_and_filter():
@@ -123,16 +128,19 @@ def test_plan_window_and_filter():
         sessions = S.read_schedule(path)
         only = S.plan_instants(sessions, dt.date(2026, 9, 22), dt.date(2026, 9, 22),
                                pre_seconds=120, post_seconds=120, step_seconds=60)
-        check(all(sid == "2026-09-22" for sid, _, _ in only), "date filter keeps only requested session")
-        kinds = {kind for _, _, kind in only}
+        check(all(sid == "2026-09-22" for sid, _, _, _ in only), "date filter keeps only requested session")
+        kinds = {kind for _, _, _, kind in only}
         check("pre-entry" in kinds and "entry" in kinds and "exit-window" in kinds, "all window kinds present")
-        times = [inst for _, inst, _ in only]
+        times = [sam for _, _, sam, _ in only]
         check(times == sorted(times), "instants are ordered")
         check(len(set(times)) == len(times), "instants are unique")
-        # every instant must fall inside its declared session
+        # every *intended* instant must fall inside its declared session
         start = dt.datetime(2026, 9, 22, 22, tzinfo=dt.timezone.utc)
         end = dt.datetime(2026, 9, 23, 21, tzinfo=dt.timezone.utc)
-        check(all(start <= t <= end for t in times), "instants stay inside the session")
+        check(all(start <= intended <= end for _, intended, _, _ in only), "instants stay inside the session")
+        # sampling may legitimately land after the intended instant, so allow the offset
+        check(all(start <= sam <= end + dt.timedelta(seconds=900) for sam in times),
+              "sample instants stay within the session plus the delay")
 
 
 def build_args(**over):
@@ -140,7 +148,7 @@ def build_args(**over):
         binary="/bin/true", instruments="inst.csv", port=4002, account="DU0000000",
         client_id=91, tick_size=0.1, out="/tmp/unused.csv", plan=None, once=True,
         quote_seconds=4, timeout=45, retries=3, backoff=0, stale_repeats=6,
-        assumed_delay_s=900, late_grace=90, session_label="test",
+        delay_offset=900, late_grace=90, session_label="test",
     )
     args.update(over)
     return type("Args", (), args)()
@@ -156,7 +164,9 @@ def test_timestamp_semantics():
         S.subprocess.run = orig
     receipt = S.parse_iso(row["receipt_utc"])
     estimate = S.parse_iso(row["market_time_estimate_utc"])
-    check((receipt - estimate).total_seconds() == 900, "market-time estimate is receipt minus assumed delay")
+    check((receipt - estimate).total_seconds() == 900, "market-time estimate is receipt minus delay offset")
+    check(row["intended_market_utc"] == "", "unplanned sample records no intended market time")
+    check(int(row["applied_delay_offset_s"]) == 900, "applied offset is recorded per row")
     check(int(row["market_time_uncertainty_s"]) == 900, "uncertainty is recorded, not hidden")
     check(row["quality"] == S.QUALITY_OK, "good quote classified ok")
     check(row["key"] == row["receipt_utc"], "unplanned sample keys on receipt time")
@@ -219,6 +229,34 @@ def test_duplicate_prevention():
         check("2026-11-30T06:00:00Z" in keys, "restart sees the earlier observation")
 
 
+def test_restart_resumes_without_duplicates():
+    """A restart mid-plan must continue from the remaining instants only."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out = Path(tmpdir) / "quotes.csv"
+        base = dt.datetime(2026, 11, 30, 7, 0, tzinfo=dt.timezone.utc)
+        instants = [base + dt.timedelta(minutes=15 * i) for i in range(3)]
+
+        def row_for(instant):
+            return {**{c: "" for c in S.COLUMNS},
+                    "key": S.iso(instant), "planned_utc": S.iso(instant),
+                    "receipt_utc": S.iso(instant), "quality": "ok"}
+
+        for instant in instants[:2]:   # first run, interrupted after two rows
+            S.append_row(out, row_for(instant))
+
+        keys = S.existing_keys(out)    # restart re-reads what already exists
+        appended = 0
+        for instant in instants:
+            if S.iso(instant) in keys:
+                continue
+            if S.append_row(out, row_for(instant)):
+                appended += 1
+                keys.add(S.iso(instant))
+        check(appended == 1, "restart appends only the unfinished instant")
+        check(len(list(csv.DictReader(out.open()))) == 3, "no duplicate rows after restart")
+        check(len(keys) == 3, "key set covers the whole plan")
+
+
 def test_only_quote_subcommand_reachable():
     source = MODULE_PATH.read_text()
     check(S.QUOTE_SUBCOMMAND == "ibkr-quotes", "sampler uses the read-only quote mode")
@@ -232,7 +270,7 @@ def main():
     for fn in (test_parse, test_quality, test_spread_fields, test_plan_dst, test_plan_window_and_filter,
                test_timestamp_semantics, test_retry_recovers_after_transient_failure,
                test_entitlement_error_is_not_retried, test_duplicate_prevention,
-               test_only_quote_subcommand_reachable):
+               test_restart_resumes_without_duplicates, test_only_quote_subcommand_reachable):
         fn()
     if failures:
         for f in failures:

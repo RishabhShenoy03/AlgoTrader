@@ -11,8 +11,10 @@ Delayed-data time semantics
 IBKR does not attach an exchange timestamp to delayed top-of-book ticks, and the delay
 is not guaranteed to be exactly 15 minutes. A row therefore records:
 
+  intended_market_utc          the instant we want to characterise (e.g. 02:00 ET entry)
+  sample_at_utc                intended_market_utc + delay_offset (when we ask for the quote)
   receipt_utc                  when this sampler finished reading the quote
-  market_time_estimate_utc     receipt_utc - assumed_delay_s (a *nominal* estimate only)
+  market_time_estimate_utc     receipt_utc - delay_offset (a *nominal* estimate only)
   market_time_uncertainty_s    the width of the window the true quote time may fall in
 
 Treat an observation as "the spread at some unknown instant in
@@ -48,10 +50,10 @@ UTC = dt.timezone.utc
 QUOTE_SUBCOMMAND = "ibkr-quotes"
 
 COLUMNS = [
-    "key", "receipt_utc", "planned_utc", "session_id", "symbol", "contract_id",
-    "market_data_type", "bid", "ask", "last", "mid", "spread", "spread_ticks",
-    "spread_bps", "quality", "note", "market_time_estimate_utc",
-    "market_time_uncertainty_s", "attempt",
+    "key", "intended_market_utc", "planned_utc", "receipt_utc", "session_id", "symbol",
+    "contract_id", "market_data_type", "bid", "ask", "last", "mid", "spread",
+    "spread_ticks", "spread_bps", "quality", "note", "market_time_estimate_utc",
+    "market_time_uncertainty_s", "applied_delay_offset_s", "attempt",
 ]
 
 QUALITY_OK = "ok"
@@ -159,7 +161,7 @@ def append_row(path: Path, row: dict[str, object]) -> bool:
         return False
     new_file = not path.exists()
     with path.open("a", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=COLUMNS, extrasaction="ignore")
+        writer = csv.DictWriter(fh, fieldnames=COLUMNS, extrasaction="ignore", lineterminator="\n")
         if new_file:
             writer.writeheader()
         writer.writerow(row)
@@ -184,11 +186,16 @@ def plan_instants(
     post_seconds: int = 300,
     step_seconds: int = 60,
     exit_offsets=(3600, 7200, 10800, 14400),
-) -> list[tuple[str, dt.datetime, str]]:
-    """[(session_id, instant_utc, kind)] for the requested local-date span.
+    delay_offset: int = 900,
+) -> list[tuple[str, dt.datetime, dt.datetime, str]]:
+    """[(session_id, intended_market_utc, sample_at_utc, kind)] for a local-date span.
 
     Offsets are minutes from the declared session start, so the UTC arithmetic is
     daylight-saving neutral: the schedule already encodes the offset in force.
+
+    Every instant here is the *intended market time* — the moment whose spread we want
+    to represent. Because the data is delayed, the sample is taken `delay_offset`
+    seconds later, and that is what gets written to the plan as `sample_at_utc`.
     """
     # One point per instant. An instant can be both an entry anchor and an earlier
     # candle's exit checkpoint (02:00 + 4h lands on 06:00), so resolve collisions by
@@ -214,7 +221,10 @@ def plan_instants(
                     "entry" if delta >= 0 else "pre-entry", start, end)
             for delta in exit_offsets:
                 add(session_id, anchor + dt.timedelta(seconds=delta), "exit-window", start, end)
-    return [(sid, instant, kind) for instant, (sid, kind) in sorted(points.items())]
+    planned = []
+    for instant, (sid, kind) in sorted(points.items()):
+        planned.append((sid, instant, instant + dt.timedelta(seconds=delay_offset), kind))
+    return planned
 
 
 # --------------------------------------------------------------------------- sampling
@@ -261,7 +271,8 @@ class Sampler:
             return {}, "sampler timeout", 124
         return proc.stdout, proc.stderr, proc.returncode
 
-    def observation(self, planned: dt.datetime | None, session_id: str, attempt: int) -> dict[str, object]:
+    def observation(self, planned: dt.datetime | None, session_id: str, attempt: int,
+                    intended: dt.datetime | None = None) -> dict[str, object]:
         receipt = utc_now()
         stdout, stderr, rc = self.run_once(attempt)
         row: dict[str, object] = {c: "" for c in COLUMNS}
@@ -269,8 +280,10 @@ class Sampler:
         row["planned_utc"] = iso(planned) if planned else ""
         row["session_id"] = session_id
         row["attempt"] = attempt
-        row["market_time_uncertainty_s"] = self.args.assumed_delay_s
-        row["market_time_estimate_utc"] = iso(receipt - dt.timedelta(seconds=self.args.assumed_delay_s))
+        row["intended_market_utc"] = iso(intended) if intended else (iso(planned) if planned else "")
+        row["market_time_uncertainty_s"] = self.args.delay_offset
+        row["market_time_estimate_utc"] = iso(receipt - dt.timedelta(seconds=self.args.delay_offset))
+        row["applied_delay_offset_s"] = self.args.delay_offset
         row["key"] = iso(planned) if planned else iso(receipt)
         row["contract_id"] = self.contract_id
 
@@ -301,10 +314,10 @@ class Sampler:
         row["note"] = note
         return row
 
-    def sample_with_retry(self, planned, session_id) -> dict[str, object]:
+    def sample_with_retry(self, planned, session_id, intended=None) -> dict[str, object]:
         last: dict[str, object] | None = None
         for attempt in range(1, self.args.retries + 1):
-            row = self.observation(planned, session_id, attempt)
+            row = self.observation(planned, session_id, attempt, intended)
             if row["quality"] != QUALITY_ERROR:
                 return row
             last = row
@@ -332,17 +345,21 @@ def cmd_sample(args) -> int:
 
     plan_path = Path(args.plan)
     with plan_path.open(newline="") as fh:
-        items = [(r["session_id"], parse_iso(r["instant_utc"]), r["kind"]) for r in csv.DictReader(fh)]
+        items = []
+        for r in csv.DictReader(fh):
+            sample_at = r.get("sample_at_utc") or r["instant_utc"]  # older plans have one column
+            intended = r.get("intended_market_utc") or sample_at
+            items.append((r["session_id"], parse_iso(intended), parse_iso(sample_at), r["kind"]))
 
     failures = 0
     sampled = 0
-    for session_id, instant, kind in items:
-        wait = (instant - utc_now()).total_seconds()
+    for session_id, intended, sample_at, kind in items:
+        wait = (sample_at - utc_now()).total_seconds()
         if wait < -args.late_grace:
             continue
         if wait > 0:
             time.sleep(wait)
-        row = sampler.sample_with_retry(instant, session_id)
+        row = sampler.sample_with_retry(sample_at, session_id, intended)
         if kind:
             row["note"] = f"{kind}: {row['note']}" if row["note"] else kind
         if row["key"] in keys:
@@ -372,14 +389,16 @@ def cmd_plan(args) -> int:
         step_seconds=args.step,
         pre_seconds=args.pre,
         post_seconds=args.post,
+        delay_offset=args.delay_offset,
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", newline="") as fh:
-        writer = csv.writer(fh)
-        writer.writerow(["session_id", "instant_utc", "local_et", "kind"])
-        for session_id, instant, kind in instants:
-            writer.writerow([session_id, iso(instant), instant.astimezone(ET).strftime("%Y-%m-%d %H:%M ET"), kind])
+        writer = csv.writer(fh, lineterminator="\n")
+        writer.writerow(["session_id", "intended_market_utc", "sample_at_utc", "local_et", "kind"])
+        for session_id, intended, sample_at, kind in instants:
+            writer.writerow([session_id, iso(intended), iso(sample_at),
+                             intended.astimezone(ET).strftime("%Y-%m-%d %H:%M ET"), kind])
     print(f"{len(instants)} instants -> {out}")
     return 0
 
@@ -395,6 +414,8 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--step", type=int, default=60, help="seconds between samples inside a window")
     pl.add_argument("--pre", type=int, default=300, help="seconds before each entry instant")
     pl.add_argument("--post", type=int, default=300, help="seconds after each entry instant")
+    pl.add_argument("--delay-offset", type=int, default=900,
+                    help="seconds after the intended market time at which to sample (delayed data)")
     pl.add_argument("--out", required=True)
     pl.set_defaults(func=cmd_plan)
 
@@ -413,7 +434,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--retries", type=int, default=3)
     sp.add_argument("--backoff", type=int, default=5)
     sp.add_argument("--stale-repeats", type=int, default=6)
-    sp.add_argument("--assumed-delay-s", type=int, default=900)
+    sp.add_argument("--delay-offset", type=int, default=900,
+                    help="nominal publication delay; market time is estimated as receipt minus this")
     sp.add_argument("--late-grace", type=int, default=90)
     sp.add_argument("--session-label", default="manual")
     sp.set_defaults(func=cmd_sample)

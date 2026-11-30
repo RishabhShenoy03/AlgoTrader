@@ -1,0 +1,47 @@
+# AlgoTrader GC delayed-quote observation — user unit template.
+#
+# Install with:
+#   install -m 600 /dev/null ~/.config/algotrader/gc-quotes.env
+#   printf 'ALGO_ACCOUNT=<paper-account-id>\n' > ~/.config/algotrader/gc-quotes.env
+#   cp packaging/algotrader-gc-quotes.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now algotrader-gc-quotes.service
+#
+# The account id lives only in the environment file (mode 600), never in this file.
+# Read-only: the sampler can only invoke `algotrader ibkr-quotes` (market-data type 3).
+[Unit]
+Description=AlgoTrader GC delayed-quote observation (read-only, no orders)
+After=network-online.target ibgateway.service
+Wants=ibgateway.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Desktop/projects/AlgoTrader
+EnvironmentFile=%h/.config/algotrader/gc-quotes.env
+Environment=LD_LIBRARY_PATH=/home/rish/.local/share/algotrader/build-deps/usr/lib/aarch64-linux-gnu
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/flock --nonblock %h/.local/share/algotrader/gc-quotes.lock \
+  /usr/bin/python3 %h/Desktop/projects/AlgoTrader/scripts/gc_quote_sampler.py sample \
+  --binary %h/Desktop/projects/AlgoTrader/build/ibkr/algotrader \
+  --instruments %h/Desktop/projects/AlgoTrader/results/gc-quote-observations/gc-2027-02.inst.csv \
+  --account ${ALGO_ACCOUNT} \
+  --client-id 91 \
+  --plan %h/Desktop/projects/AlgoTrader/results/gc-quote-observations/plan.csv \
+  --out %h/Desktop/projects/AlgoTrader/results/gc-quote-observations/gc-quotes.csv \
+  --delay-offset 900 \
+  --late-grace 600 \
+  --quote-seconds 4 \
+  --retries 3 \
+  --backoff 20
+Restart=on-failure
+RestartSec=60
+RestartPreventExitStatus=3
+TimeoutStopSec=30
+Nice=10
+CPUQuota=25%
+MemoryMax=256M
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target
