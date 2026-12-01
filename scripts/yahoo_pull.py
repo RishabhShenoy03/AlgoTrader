@@ -37,7 +37,7 @@ def fetch(symbol: str, interval: str, range_: str) -> dict:
     else:
         span = f"range={range_}"
     url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.request.quote(symbol)}"
-           f"?interval={interval}&{span}&includePrePost=true")
+           f"?interval={interval}&{span}&includePrePost=true&events=div%2Csplits")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return json.load(resp)
@@ -80,6 +80,15 @@ def main() -> int:
         fh.write("date,ticker,open,high,low,close,volume\n")
         for r in rows:
             fh.write(",".join(str(x) for x in r) + "\n")
+    events = payload["chart"]["result"][0].get("events", {})
+    if events.get("dividends"):
+        div_path = out / f"{base}.dividends.csv"
+        with div_path.open("w") as fh:
+            fh.write("ex_date,amount\n")
+            for ev in sorted(events["dividends"].values(), key=lambda e: e["date"]):
+                fh.write(f"{dt.datetime.fromtimestamp(ev['date'], dt.timezone.utc).date().isoformat()},{ev['amount']}\n")
+    if events.get("splits"):
+        (out / f"{base}.splits.json").write_text(json.dumps(events["splits"], indent=2))
     meta = payload["chart"]["result"][0]["meta"]
     manifest = {
         "symbol": args.symbol, "interval": args.interval, "range": args.range_,

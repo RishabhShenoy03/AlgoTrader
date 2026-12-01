@@ -1,0 +1,14 @@
+{
+  "symbol": "SPY",
+  "interval": "1d",
+  "range": "725846400:1796119583",
+  "retrieved_utc": "20261201T100623Z",
+  "rows": 8517,
+  "first": "1993-01-29T14:30:00Z",
+  "last": "2026-11-30T14:30:00Z",
+  "exchange_tz": "America/New_York",
+  "data_granularity": "1d",
+  "raw_sha256": "9378e23a7104fc278a187cdb7995de94ee9963eff67236af7458b7798aa4cde4",
+  "csv_sha256": "2686c74dd873bcc7e9d9a511ed3aca0ec143495c34643e3d8041a9d06eaeacc8",
+  "source": "Yahoo Finance v8 chart endpoint; vendor front-month stitch; personal research use"
+}
