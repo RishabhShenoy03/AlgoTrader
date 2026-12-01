@@ -60,9 +60,31 @@
     {
       "schema": "definition",
       "job_id": "GLBX-20261201-8LRE9YNMAS",
-      "state": "processing",
+      "state": "done",
       "cost_usd": null,
-      "name": "definition_GC_MGC_MCL_2010-06-06_2026-12-01"
+      "name": "definition_GC_MGC_MCL_2010-06-06_2026-12-01",
+      "downloaded": [
+        {
+          "file": "GLBX-20261201-8LRE9YNMAS/GLBX-20261201-8LRE9YNMAS/condition.json",
+          "sha256": "b190e9ffa6bc19ececcb4887e0bf73d9bbcce3b55c878ffba94b68851a14ea17",
+          "bytes": 625646
+        },
+        {
+          "file": "GLBX-20261201-8LRE9YNMAS/GLBX-20261201-8LRE9YNMAS/glbx-mdp3-20100606-20261130.definition.dbn.zst",
+          "sha256": "9224952a363806989610608f1863726b923f6cd6caefc5f0cb8397595d7e9571",
+          "bytes": 33634750
+        },
+        {
+          "file": "GLBX-20261201-8LRE9YNMAS/GLBX-20261201-8LRE9YNMAS/manifest.json",
+          "sha256": "0843d7c118e1f73f721658b91b4d4d797da9b259495ac64973b51a9433e1d5f6",
+          "bytes": 1480
+        },
+        {
+          "file": "GLBX-20261201-8LRE9YNMAS/GLBX-20261201-8LRE9YNMAS/metadata.json",
+          "sha256": "08b95d999966060af4809631c981a20a8cbc8d870ef3e3240f15918146443f50",
+          "bytes": 736
+        }
+      ]
     },
     {
       "schema": "ohlcv-1m",
