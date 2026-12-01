@@ -299,7 +299,18 @@ kill-switch state and reconciliation status. It exits non-zero when any check fa
 names the reason. It never substitutes a default for missing information: no quote, an
 unresolved contract or a metadata mismatch blocks the preview.
 
-## 7. First controlled paper-order test (NOT YET RUN)
+## 7. First controlled paper-order test (RUN 2026-12-01: cancel round trip, no fill)
+
+**Result.** Executed once with explicit operator authorization, on `feat/paper-execution`
+plus the quote-access fix: BUY 1 MCL Feb-2027 (con_id 666754640) at a limit 3.13% below mid,
+cancellation requested on acknowledgement. Terminal state `cancelled`, `filled 0`, no
+commission, no rejection; exit 0 and a clean post-run reconcile. Evidence:
+`results/paper-smoke/smoke-20261201T021156Z.journal` (statuses Submitting → Acknowledged →
+CancelPending → Cancelled). An earlier armed attempt was blocked before anything was sent by
+a price-gate defect (an order-capable session could not request a quote); its journal,
+`results/paper-smoke/smoke-20261201T015115Z.journal`, is kept as evidence of the blocker.
+This proves the order lifecycle and its gates on a real paper account — **not** any strategy:
+no signal produced it and no fill priced anything.
 
 Instrument: **MCL February 2027** (Micro WTI Crude, NYMEX, con_id 666754640, multiplier 100,
 tick 0.01, expiry 2027-01-19). One contract at ~83.05 is **~$8,305 notional** - 44x smaller
