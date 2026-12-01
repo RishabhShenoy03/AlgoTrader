@@ -1,0 +1,22 @@
+{
+  "data": "results/edge-search/data/QQQ_1d_725846400:1796115878_20261201T090441Z.csv",
+  "data_sha256": "ee775262cdfab9755e453924979d3bf60c5ae51441f18d1f9517fcd299ff985a",
+  "commit": "f1738c7eaff29f430a395a682e79c91feafdd7cf",
+  "command": "scripts/edge_search_overnight.py --data results/edge-search/data/QQQ_1d_725846400:1796115878_20261201T090441Z.csv --label QQQ --stage dev --notional 50000",
+  "generated_utc": "20261201T090740Z",
+  "costs": {
+    "base": {
+      "fee": 1.0,
+      "slip_per_share": 0.005
+    },
+    "stress": {
+      "fee": 1.0,
+      "slip_per_share": 0.02
+    }
+  },
+  "stage_dates": [
+    "2000-01-03",
+    "2015-12-31"
+  ],
+  "excluded_years": []
+}
