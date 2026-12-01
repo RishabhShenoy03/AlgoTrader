@@ -1,0 +1,431 @@
+{
+  "stage": "dev",
+  "dropped_roll_days": {
+    "6A": 0,
+    "6B": 0,
+    "6C": 0,
+    "6E": 0,
+    "6J": 0,
+    "CL": 0,
+    "ES": 0,
+    "HE": 0,
+    "HG": 0,
+    "LE": 5,
+    "NG": 0,
+    "NQ": 0,
+    "PL": 0,
+    "RTY": 0,
+    "SI": 1,
+    "YM": 0,
+    "ZB": 0,
+    "ZC": 9,
+    "ZF": 0,
+    "ZN": 0,
+    "ZS": 3,
+    "ZT": 0,
+    "ZW": 2,
+    "GC": 0
+  },
+  "U1": {
+    "T1_trend_1x": {
+      "sharpe": -0.145,
+      "ann_return": -0.0104,
+      "ann_vol": 0.0718,
+      "max_dd_pct_capital": 0.2861,
+      "total_cost_pct_capital": 0.0396,
+      "round_trips_per_market_year": 80.83,
+      "by_year": {
+        "2010": 0.0,
+        "2011": -0.0616,
+        "2012": -0.0796,
+        "2013": 0.0671,
+        "2014": 0.038,
+        "2015": -0.1039,
+        "2016": -0.0094,
+        "2017": -0.0056,
+        "2018": 0.0458
+      },
+      "per_market_gross_sharpe": {
+        "ES": 0.06,
+        "NQ": 0.21,
+        "ZN": -0.35,
+        "ZB": -0.03,
+        "6E": 0.1,
+        "6J": 0.16,
+        "CL": 0.16,
+        "GC": -0.05,
+        "HG": -0.23,
+        "ZC": -0.59
+      },
+      "n_positive_markets": 5
+    },
+    "TC1_trend_carry_1x": {
+      "sharpe": 0.342,
+      "ann_return": 0.0316,
+      "ann_vol": 0.0926,
+      "max_dd_pct_capital": 0.2029,
+      "total_cost_pct_capital": 0.0225,
+      "round_trips_per_market_year": 45.75,
+      "by_year": {
+        "2010": 0.0,
+        "2011": 0.0,
+        "2012": -0.0821,
+        "2013": 0.2506,
+        "2014": 0.1589,
+        "2015": 0.0632,
+        "2016": -0.0593,
+        "2017": -0.0292,
+        "2018": 0.0294
+      },
+      "per_market_gross_sharpe": {
+        "ES": 0.77,
+        "NQ": 0.58,
+        "ZN": 0.04,
+        "ZB": 0.2,
+        "6E": 0.03,
+        "6J": 0.42,
+        "CL": -0.19,
+        "GC": 0.06,
+        "HG": -0.24,
+        "ZC": -0.32
+      },
+      "n_positive_markets": 7
+    },
+    "control_long_only_volscaled": {
+      "sharpe": 0.552,
+      "ann_return": 0.0668,
+      "ann_vol": 0.121,
+      "max_dd_pct_capital": 0.3154,
+      "total_cost_pct_capital": 0.0071,
+      "round_trips_per_market_year": 32.14,
+      "by_year": {
+        "2010": 0.189,
+        "2011": 0.1976,
+        "2012": 0.0955,
+        "2013": -0.0045,
+        "2014": -0.0177,
+        "2015": -0.142,
+        "2016": 0.114,
+        "2017": 0.3317,
+        "2018": -0.0631
+      },
+      "per_market_gross_sharpe": {
+        "ES": 0.87,
+        "NQ": 1.01,
+        "ZN": 0.41,
+        "ZB": 0.43,
+        "6E": -0.06,
+        "6J": -0.29,
+        "CL": -0.08,
+        "GC": 0.13,
+        "HG": 0.01,
+        "ZC": 0.05
+      },
+      "n_positive_markets": 7
+    },
+    "control_TSH_expanding_mean_sign": {
+      "sharpe": 0.431,
+      "ann_return": 0.047,
+      "ann_vol": 0.1091,
+      "max_dd_pct_capital": 0.2292,
+      "total_cost_pct_capital": 0.0211,
+      "round_trips_per_market_year": 34.54,
+      "by_year": {
+        "2010": 0.166,
+        "2011": 0.1383,
+        "2012": 0.0699,
+        "2013": 0.0386,
+        "2014": 0.0846,
+        "2015": 0.1044,
+        "2016": -0.0722,
+        "2017": -0.0163,
+        "2018": -0.021
+      },
+      "per_market_gross_sharpe": {
+        "ES": 0.87,
+        "NQ": 1.01,
+        "ZN": 0.33,
+        "ZB": 0.28,
+        "6E": 0.0,
+        "6J": 0.09,
+        "CL": 0.03,
+        "GC": -0.42,
+        "HG": -0.37,
+        "ZC": 0.04
+      },
+      "n_positive_markets": 7
+    },
+    "control_random_sign": {
+      "seeds": 100,
+      "p10": -0.531,
+      "p50": -0.103,
+      "p90": 0.372,
+      "T1_percentile": 0.45
+    },
+    "T1_trend_3x": {
+      "sharpe": -0.214,
+      "ann_return": -0.0153,
+      "ann_vol": 0.0719,
+      "max_dd_pct_capital": 0.322,
+      "total_cost_pct_capital": 0.0913,
+      "round_trips_per_market_year": 80.83,
+      "by_year": {
+        "2010": 0.0,
+        "2011": -0.0632,
+        "2012": -0.0871,
+        "2013": 0.061,
+        "2014": 0.0299,
+        "2015": -0.1104,
+        "2016": -0.0166,
+        "2017": -0.0134,
+        "2018": 0.0389
+      },
+      "per_market_gross_sharpe": {
+        "ES": 0.06,
+        "NQ": 0.21,
+        "ZN": -0.35,
+        "ZB": -0.03,
+        "6E": 0.1,
+        "6J": 0.16,
+        "CL": 0.16,
+        "GC": -0.05,
+        "HG": -0.23,
+        "ZC": -0.59
+      },
+      "n_positive_markets": 5
+    },
+    "TC1_trend_carry_3x": {
+      "sharpe": 0.314,
+      "ann_return": 0.029,
+      "ann_vol": 0.0926,
+      "max_dd_pct_capital": 0.2125,
+      "total_cost_pct_capital": 0.0496,
+      "round_trips_per_market_year": 45.75,
+      "by_year": {
+        "2010": 0.0,
+        "2011": 0.0,
+        "2012": -0.0847,
+        "2013": 0.2471,
+        "2014": 0.1554,
+        "2015": 0.0584,
+        "2016": -0.0632,
+        "2017": -0.0326,
+        "2018": 0.0241
+      },
+      "per_market_gross_sharpe": {
+        "ES": 0.77,
+        "NQ": 0.58,
+        "ZN": 0.04,
+        "ZB": 0.2,
+        "6E": 0.03,
+        "6J": 0.42,
+        "CL": -0.19,
+        "GC": 0.06,
+        "HG": -0.24,
+        "ZC": -0.32
+      },
+      "n_positive_markets": 7
+    }
+  },
+  "U2": {
+    "T1_trend_1x": {
+      "sharpe": -0.25,
+      "ann_return": -0.0136,
+      "ann_vol": 0.0545,
+      "max_dd_pct_capital": 0.2612,
+      "total_cost_pct_capital": 0.0297,
+      "round_trips_per_market_year": 65.65,
+      "by_year": {
+        "2010": 0.0,
+        "2011": -0.009,
+        "2012": -0.029,
+        "2013": 0.0179,
+        "2014": 0.0994,
+        "2015": -0.1123,
+        "2016": 0.0003,
+        "2017": -0.0859,
+        "2018": -0.0242
+      },
+      "per_market_gross_sharpe": {
+        "RTY": null,
+        "YM": 0.14,
+        "ZF": -0.44,
+        "6B": 0.08,
+        "6A": -0.11,
+        "NG": 0.06,
+        "SI": -0.22,
+        "ZS": -0.12,
+        "ZW": -0.37,
+        "LE": 0.07
+      },
+      "n_positive_markets": 4
+    },
+    "TC1_trend_carry_1x": {
+      "sharpe": 0.173,
+      "ann_return": 0.0127,
+      "ann_vol": 0.0732,
+      "max_dd_pct_capital": 0.165,
+      "total_cost_pct_capital": 0.0192,
+      "round_trips_per_market_year": 42.62,
+      "by_year": {
+        "2010": 0.0,
+        "2011": 0.0,
+        "2012": -0.0212,
+        "2013": 0.1308,
+        "2014": 0.1014,
+        "2015": -0.0482,
+        "2016": -0.0284,
+        "2017": 0.042,
+        "2018": -0.0438
+      },
+      "per_market_gross_sharpe": {
+        "RTY": null,
+        "YM": 0.86,
+        "ZF": 0.04,
+        "6B": 0.0,
+        "6A": -0.07,
+        "NG": -0.29,
+        "SI": -0.0,
+        "ZS": -0.38,
+        "ZW": 0.18,
+        "LE": 0.24
+      },
+      "n_positive_markets": 4
+    },
+    "control_long_only_volscaled": {
+      "sharpe": 0.395,
+      "ann_return": 0.045,
+      "ann_vol": 0.1139,
+      "max_dd_pct_capital": 0.3238,
+      "total_cost_pct_capital": 0.0054,
+      "round_trips_per_market_year": 28.04,
+      "by_year": {
+        "2010": 0.1783,
+        "2011": 0.0209,
+        "2012": 0.135,
+        "2013": -0.0159,
+        "2014": 0.0439,
+        "2015": -0.1381,
+        "2016": 0.0867,
+        "2017": 0.162,
+        "2018": -0.0014
+      },
+      "per_market_gross_sharpe": {
+        "RTY": -0.15,
+        "YM": 0.99,
+        "ZF": 0.37,
+        "6B": -0.13,
+        "6A": -0.03,
+        "NG": 0.08,
+        "SI": 0.12,
+        "ZS": 0.38,
+        "ZW": -0.17,
+        "LE": 0.26
+      },
+      "n_positive_markets": 6
+    },
+    "control_TSH_expanding_mean_sign": {
+      "sharpe": 0.334,
+      "ann_return": 0.0319,
+      "ann_vol": 0.0954,
+      "max_dd_pct_capital": 0.2375,
+      "total_cost_pct_capital": 0.0114,
+      "round_trips_per_market_year": 29.18,
+      "by_year": {
+        "2010": 0.1806,
+        "2011": 0.098,
+        "2012": 0.1297,
+        "2013": -0.087,
+        "2014": 0.0611,
+        "2015": -0.0271,
+        "2016": -0.0612,
+        "2017": 0.145,
+        "2018": -0.1049
+      },
+      "per_market_gross_sharpe": {
+        "RTY": -0.05,
+        "YM": 0.99,
+        "ZF": 0.37,
+        "6B": -0.26,
+        "6A": -0.03,
+        "NG": -0.08,
+        "SI": 0.11,
+        "ZS": 0.38,
+        "ZW": -0.11,
+        "LE": 0.04
+      },
+      "n_positive_markets": 5
+    },
+    "control_random_sign": {
+      "seeds": 100,
+      "p10": -0.571,
+      "p50": -0.061,
+      "p90": 0.404,
+      "T1_percentile": 0.38
+    },
+    "T1_trend_3x": {
+      "sharpe": -0.314,
+      "ann_return": -0.0171,
+      "ann_vol": 0.0545,
+      "max_dd_pct_capital": 0.2834,
+      "total_cost_pct_capital": 0.0664,
+      "round_trips_per_market_year": 65.65,
+      "by_year": {
+        "2010": 0.0,
+        "2011": -0.01,
+        "2012": -0.0332,
+        "2013": 0.0133,
+        "2014": 0.0947,
+        "2015": -0.1176,
+        "2016": -0.0046,
+        "2017": -0.0922,
+        "2018": -0.03
+      },
+      "per_market_gross_sharpe": {
+        "RTY": null,
+        "YM": 0.14,
+        "ZF": -0.44,
+        "6B": 0.08,
+        "6A": -0.11,
+        "NG": 0.06,
+        "SI": -0.22,
+        "ZS": -0.12,
+        "ZW": -0.37,
+        "LE": 0.07
+      },
+      "n_positive_markets": 4
+    },
+    "TC1_trend_carry_3x": {
+      "sharpe": 0.14,
+      "ann_return": 0.0102,
+      "ann_vol": 0.0732,
+      "max_dd_pct_capital": 0.1806,
+      "total_cost_pct_capital": 0.0446,
+      "round_trips_per_market_year": 42.62,
+      "by_year": {
+        "2010": 0.0,
+        "2011": 0.0,
+        "2012": -0.0223,
+        "2013": 0.1274,
+        "2014": 0.0983,
+        "2015": -0.0534,
+        "2016": -0.0319,
+        "2017": 0.038,
+        "2018": -0.0489
+      },
+      "per_market_gross_sharpe": {
+        "RTY": null,
+        "YM": 0.86,
+        "ZF": 0.04,
+        "6B": 0.0,
+        "6A": -0.07,
+        "NG": -0.29,
+        "SI": -0.0,
+        "ZS": -0.38,
+        "ZW": 0.18,
+        "LE": 0.24
+      },
+      "n_positive_markets": 4
+    }
+  }
+}

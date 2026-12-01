@@ -1,0 +1,158 @@
+{
+  "continuous_csv": "results/databento/basket_20261201T130535Z/continuous_v0_v1_all.csv",
+  "sha256": "dd174de986429b7f1ec7597bc1b11f2d57d1a2b8114dd52c763b4236af476ce0",
+  "gc_daily_csv": "results/databento/20261201T084152Z/ohlcv-1d_GC_MGC_MCL_2010-06-06_2026-12-01.csv",
+  "gc_sha256": "2774683c8843f15a524acf5964462cef0a2ecb79f8e0da97a10b7f066591653d",
+  "map": "results/databento/basket_20261201T130535Z/continuous_raw_symbol_map.json",
+  "commit": "5cd2a05e704b711ee43cd8262bb6e692d7a8033b",
+  "command": "scripts/edge_search_trend_carry.py --continuous-csv results/databento/basket_20261201T130535Z/continuous_v0_v1_all.csv --map results/databento/basket_20261201T130535Z/continuous_raw_symbol_map.json --gc-daily-csv results/databento/20261201T084152Z/ohlcv-1d_GC_MGC_MCL_2010-06-06_2026-12-01.csv --stage dev --seeds 100",
+  "generated_utc": "20261201T133101Z",
+  "params": {
+    "spans": [
+      [
+        8,
+        24
+      ],
+      [
+        16,
+        48
+      ],
+      [
+        32,
+        96
+      ]
+    ],
+    "target_vol": 0.15,
+    "idm": 2.0,
+    "lev_cap": 4.0,
+    "buffer": 0.1,
+    "vol_span": 32,
+    "capital": 100000
+  },
+  "U1": [
+    "ES",
+    "NQ",
+    "ZN",
+    "ZB",
+    "6E",
+    "6J",
+    "CL",
+    "GC",
+    "HG",
+    "ZC"
+  ],
+  "U2": [
+    "RTY",
+    "YM",
+    "ZF",
+    "6B",
+    "6A",
+    "NG",
+    "SI",
+    "ZS",
+    "ZW",
+    "LE"
+  ],
+  "specs": {
+    "ES": [
+      5,
+      1.25,
+      0.96
+    ],
+    "NQ": [
+      2,
+      0.5,
+      0.96
+    ],
+    "RTY": [
+      5,
+      0.5,
+      0.96
+    ],
+    "YM": [
+      0.5,
+      0.5,
+      0.96
+    ],
+    "ZN": [
+      1000,
+      15.625,
+      2.51
+    ],
+    "ZB": [
+      1000,
+      31.25,
+      2.51
+    ],
+    "ZF": [
+      1000,
+      7.8125,
+      2.51
+    ],
+    "6E": [
+      12500,
+      1.25,
+      0.96
+    ],
+    "6J": [
+      12500000,
+      6.25,
+      2.51
+    ],
+    "6B": [
+      6250,
+      0.625,
+      0.96
+    ],
+    "6A": [
+      10000,
+      1.0,
+      0.96
+    ],
+    "CL": [
+      100,
+      1.0,
+      0.96
+    ],
+    "NG": [
+      10000,
+      10.0,
+      2.51
+    ],
+    "GC": [
+      10,
+      1.0,
+      0.96
+    ],
+    "HG": [
+      2500,
+      1.25,
+      0.96
+    ],
+    "SI": [
+      1000,
+      5.0,
+      0.96
+    ],
+    "ZC": [
+      5000,
+      12.5,
+      2.51
+    ],
+    "ZS": [
+      5000,
+      12.5,
+      2.51
+    ],
+    "ZW": [
+      5000,
+      12.5,
+      2.51
+    ],
+    "LE": [
+      400,
+      10.0,
+      2.51
+    ]
+  }
+}
