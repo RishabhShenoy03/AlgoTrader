@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 
@@ -103,15 +104,31 @@ std::string trading_day_key(std::int64_t utc_s) {
         throw std::runtime_error("timezone database unavailable: cannot define the trading day");
     const auto local = zone->to_local(sys_seconds{seconds{utc_s}});
     auto day = floor<days>(local);
-    // CME gold sessions open 18:00 ET; an instant before that belongs to the previous
-    // session's trading day (01:00 ET Tuesday -> Monday).
-    if (local - day < hours(18))
-        day -= days(1);
-    const year_month_day ymd{day};
+    // CME trade date: the session opening at 18:00 ET is booked to the *next* calendar day,
+    // which is the date the exchange and the broker's statements use. An instant at 12:38 ET
+    // Monday therefore belongs to trade date Monday (its session opened Sunday evening), and
+    // only the 18:00 ET instant moves the counter. Anything before 18:00 keeps the current
+    // local date.
+    year_month_day ymd{day};
+    if (local - day >= hours(18))
+        ymd = year_month_day{local_days{ymd} + days{1}};
     char buffer[16];
     std::snprintf(buffer, sizeof buffer, "%04d-%02u-%02u", static_cast<int>(ymd.year()),
                   static_cast<unsigned>(ymd.month()), static_cast<unsigned>(ymd.day()));
     return buffer;
+}
+
+std::string append_alert(const std::string &journal_path, std::int64_t now_s,
+                         const std::string &masked_account, const std::string &client_key,
+                         const std::string &status, double filled, const std::string &halt_reason) {
+    std::filesystem::path alert{journal_path};
+    alert.replace_extension(".alert");
+    std::ofstream out(alert, std::ios::app);
+    if (!out)
+        throw std::runtime_error("cannot open alert file " + alert.string());
+    out << "ALERT " << now_s << " account=" << masked_account << " key=" << client_key
+        << " status=" << status << " filled=" << filled << " halt='" << clean(halt_reason) << "'\n";
+    return alert.string();
 }
 
 void require_paper_account(const std::string &account, const std::vector<std::string> &allowed) {
@@ -211,6 +228,11 @@ void ExecutionEngine::replay() {
             o.status = status_from_int(std::stoi(f[1]));
             o.filled = number(f[2], "filled quantity");
             o.avg_price = number(f[3], "average price");
+            o.updated_s = static_cast<std::int64_t>(number(r.timestamp, "status timestamp"));
+            // The cancel budget is measured from when the cancel was requested, so that
+            // instant has to survive a restart too.
+            if (o.status == ExecStatus::CancelPending)
+                o.cancel_requested_s = o.updated_s;
             if (f.size() > 4 && !f[4].empty())
                 o.note = f[4];
         } else if (r.type == "exec_fill") {
@@ -271,6 +293,16 @@ void ExecutionEngine::replay() {
         if (o.status == ExecStatus::Quarantined)
             unresolved = true;
     }
+    // Per-order commission is a derived field: it is rebuilt from the execution records at
+    // the end of replay, otherwise a restart would report every order as commission-free
+    // while the account total stayed right.
+    for (const auto &[exec_id, amount] : commissions_) {
+        const auto owner = by_exec_id_.find(exec_id);
+        if (owner == by_exec_id_.end())
+            continue;
+        if (auto it = orders_.find(owner->second); it != orders_.end())
+            it->second.commission += amount;
+    }
     if (!pending_commission_.empty()) {
         accounting_incomplete_ = true;
         halted_ = true;
@@ -318,6 +350,8 @@ ExecOrder &ExecutionEngine::require(const std::string &client_key) {
 }
 
 void ExecutionEngine::set_state(ExecOrder &o, ExecStatus status, std::int64_t now_s, std::string note) {
+    if (status == ExecStatus::CancelPending && o.cancel_requested_s == 0)
+        o.cancel_requested_s = now_s;
     o.status = status;
     o.updated_s = now_s;
     if (!note.empty())
@@ -500,6 +534,7 @@ void ExecutionEngine::cancel(const std::string &client_key, std::int64_t now_s) 
     auto &o = require(client_key);
     if (is_terminal(o.status) || o.status == ExecStatus::Quarantined)
         return;
+    o.cancel_requested_s = now_s;
     set_state(o, ExecStatus::CancelPending, now_s);
     try {
         broker_.cancel(o.order.id);
@@ -576,9 +611,12 @@ void ExecutionEngine::on_fill(const Fill &fill, std::int64_t now_s) {
     o.updated_s = now_s;
     by_exec_id_[fill.execution_id] = o.client_key;
     execution_time_[fill.execution_id] = now_s;
+    // A late execution can arrive after the broker already confirmed a cancellation: it
+    // raises the filled quantity, but it must not turn a settled order back into a working
+    // one, which would hold an outstanding-order slot forever.
     if (o.filled >= o.order.quantity - 1e-9)
         o.status = ExecStatus::Filled;
-    else if (o.status != ExecStatus::CancelPending)
+    else if (!is_terminal(o.status) && o.status != ExecStatus::CancelPending)
         o.status = ExecStatus::PartiallyFilled;
     journal_exec(o, "exec_status");
     journal_.append({0, std::to_string(now_s), "exec_fill",
@@ -783,7 +821,8 @@ void ExecutionEngine::tick(std::int64_t now_s) {
             journal_exec(o, "exec_quarantine");
             fail_closed("unacknowledged order " + key + "; not resent, reconcile manually");
         } else if (o.status == ExecStatus::CancelPending &&
-                   now_s - o.updated_s > limits_.cancel_timeout_s) {
+                   now_s - (o.cancel_requested_s > 0 ? o.cancel_requested_s : o.updated_s) >
+                       limits_.cancel_timeout_s) {
             o.note = "cancel not confirmed within " + std::to_string(limits_.cancel_timeout_s) + "s";
             set_state(o, ExecStatus::Quarantined, now_s);
             journal_exec(o, "exec_quarantine");

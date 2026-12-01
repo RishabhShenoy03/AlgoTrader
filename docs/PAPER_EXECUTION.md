@@ -70,12 +70,17 @@ the engine unhealthy until a human resolves it.
 
 ## 4a. Trading day and daily-loss accounting
 
-The daily-loss limit is keyed to the **CME trading day**: the America/New_York date on
-which the session containing the instant opened. Sessions run 18:00 ET to 17:00 ET, so
-01:00 ET on Tuesday belongs to Monday's trading day, and the limit resets when the clock
-crosses 18:00 ET. The boundary comes from the system timezone database; if the tz database
-is unavailable the engine throws rather than falling back to UTC (a UTC boundary would
-silently shift by an hour twice a year).
+The daily-loss limit is keyed to the **CME trade date**: the America/New_York calendar date
+the session containing the instant is booked to. Sessions run 18:00 ET to 17:00 ET, and the
+exchange books a session that opens at 18:00 ET to the *following* calendar day, so 01:00 ET
+and 12:38 ET on a Tuesday are both trade date Tuesday, while 18:00 ET Tuesday is already
+Wednesday. The limit resets when the clock crosses 18:00 ET. The boundary comes from the
+system timezone database; if the tz database is unavailable the engine throws rather than
+falling back to UTC (a UTC boundary would silently shift by an hour twice a year).
+
+The key must be the trade date, not the date the session opened: the latter names a Sunday
+for a Monday afternoon, which is not a date any exchange or broker statement uses, and it
+puts every reported daily figure one day behind CME's own.
 
 Reconstruction, in order:
 
@@ -186,6 +191,32 @@ unreconcilable, and the engine halts rather than trade on a guess.
 There is no currency conversion: instruments must be in the account currency, enforced by the
 contract gate, so a non-USD instrument is refused rather than converted at an assumed rate.
 
+## 4d. Partial fills and cancellation
+
+Quantity is booked from **execution reports only**. The cumulative `filled` on an order
+status is a cross-check, never a booking: applying both would count a fill twice.
+
+- **Fill before acknowledgement.** An execution that overtakes the status proves the order is
+  working, so it leaves `PartiallyFilled` and the acknowledgement budget stops applying. A
+  silent submit whose execution never arrives is what the budget is for.
+- **Fill between acknowledgement and the cancel request** is ordinary: the order is
+  `PartiallyFilled`, the cancel moves it to `CancelPending`, and the filled quantity is kept.
+- **Fill while the cancel is pending** raises the filled quantity and leaves the state
+  `CancelPending`. The cancel budget is measured from the **instant the cancel was requested**,
+  not from the order's last update, so a stream of late fills cannot indefinitely extend an
+  unconfirmed cancellation.
+- **A late execution after `Cancelled`** (a fill that raced the cancel) raises the filled
+  quantity and keeps the order terminal. It must not reopen the order as working: a settled
+  order that still counts as outstanding would hold an order slot for ever. If the remainder
+  really did fill, the order becomes `Filled`.
+- **Terminal means confirmed for the remainder.** `Cancelled` from the broker is what makes
+  the unfilled quantity dead; the engine waits for it and the smoke tool waits for it inside
+  its `--seconds` window. `cancel_requested_s` is journaled with the status record, so a
+  restart resumes the same budget instead of restarting it.
+- **Commissions** are attributed to the trading day of the execution they belong to and are
+  applied as deltas, so a correction lands in the right day and never double counts. The
+  per-order `commission` is a derived figure and is rebuilt from the journal on replay.
+
 ## 5. What is NOT guaranteed
 
 - **Not a proof of fills.** A submitted order is not a filled order; nothing here models
@@ -197,8 +228,11 @@ contract gate, so a non-USD instrument is refused rather than converted at an as
 - **Daily loss measures realised P&L only** — open positions are not marked to market, so a
   deep unrealised loss does not trip this limit. Portfolio-level limits belong to the
   caller's risk gate.
-- **The trading day follows CME gold's 18:00 ET session open**, which is right for GC. A
-  different venue convention needs a different key function.
+- **The trading day follows the CME 18:00 ET session boundary** (18:00 ET to 17:00 ET, trade
+  date = the closing calendar day), which is right for GC and for NYMEX crude. A venue with
+  different hours or a different trade-date convention needs a different key function; the
+  weekend gap (Friday 17:00 ET to Sunday 18:00 ET) has no trade date at all, so nothing is
+  attributed inside it.
 - **The external baseline is only as good as its last approval.** It records what an operator
   observed; it is not a live feed. A holding changed after approval halts the engine rather
   than being absorbed.

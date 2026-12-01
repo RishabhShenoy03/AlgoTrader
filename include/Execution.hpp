@@ -39,6 +39,9 @@ struct ExecOrder {
     double commission{};
     std::int64_t created_s{};
     std::int64_t updated_s{};
+    // When the cancel was requested. The cancel budget measures from this instant, not from
+    // updated_s: a late fill updates the order without meaning the broker acknowledged us.
+    std::int64_t cancel_requested_s{};
     std::string note;
 };
 
@@ -67,14 +70,23 @@ struct ExecLimits {
 enum class ExecResult { Submitted, Duplicate, Blocked, Failed };
 std::string to_string(ExecResult result);
 
-// Trading day for realised-P&L accounting: the America/New_York date on which the CME
-// session containing the instant opened. GC/COMEX sessions run 18:00 ET to 17:00 ET the
-// next day, so 01:00 ET on Tuesday belongs to Monday's trading day. The daily-loss limit
-// resets when this key changes, which makes it independent of process lifetime.
+// Trading day for realised-P&L accounting: the CME trade date of the session containing the
+// instant. CME/COMEX/NYMEX sessions run 18:00 ET to 17:00 ET the next day, and the exchange
+// books a session opening at 18:00 ET to the *following* calendar day, so 01:00 ET Tuesday
+// and 12:38 ET Monday both belong to a trade date equal to their local calendar date, while
+// 18:00 ET rolls the counter. The daily-loss limit resets when this key changes, which makes
+// it independent of process lifetime.
 //
 // Throws when the timezone database is unavailable: an accounting boundary that silently
 // falls back to UTC would move by an hour twice a year, so callers must fail closed.
 std::string trading_day_key(std::int64_t utc_s);
+
+// Appends one "ALERT" line beside a journal file and returns the path it wrote. Every
+// uncertain outcome in the smoke tool goes through this, so the evidence format is defined
+// in one place (and testable) rather than inline in a tool's main().
+std::string append_alert(const std::string &journal_path, std::int64_t now_s,
+                         const std::string &masked_account, const std::string &client_key,
+                         const std::string &status, double filled, const std::string &halt_reason);
 
 // Fail-closed paper gate: the account must be an exact member of the allowlist *and*
 // carry the paper prefix. An allowlist entry that is not a paper id is a configuration

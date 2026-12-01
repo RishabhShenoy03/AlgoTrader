@@ -410,17 +410,13 @@ int main(int argc, char **argv) {
         // Every uncertain outcome leaves a file next to the journal, whatever path got us
         // there: a thrown exception must not be the only trace of a live order.
         auto write_alert = [&](const std::string &status, double filled) {
-            const auto alert = std::filesystem::path(journal_path).replace_extension(".alert");
-            std::ofstream out(alert, std::ios::app);
-            out << "ALERT " << now_s() << " account=" << masked(o.account) << " key=" << intent.client_key
-                << " status=" << status << " filled=" << filled << " halt='" << engine.halt_reason()
-                << "'\n";
+            const auto alert = append_alert(journal_path, now_s(), masked(o.account), intent.client_key,
+                                            status, filled, engine.halt_reason());
             alerted = true;
             std::cout << "\n*** ATTENTION: order " << intent.client_key << " is " << status
                       << " (filled " << filled << "); nothing was resent. Reconcile in TWS before "
                          "any further run. ***\n"
-                      << "*** alert written to " << alert.string() << " ***\n";
-            return alert;
+                      << "*** alert written to " << alert << " ***\n";
         };
         try {
         const auto result = engine.submit(intent, order_mark, now_s());

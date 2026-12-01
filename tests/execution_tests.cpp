@@ -88,12 +88,19 @@ struct FakeBroker : Broker {
     void status(const Order &o, OrderStatus s, const std::string &why = {}) {
         cb.on_order({o.id, s, 0, o.quantity, why});
     }
+    // The engine rejects a cumulative figure that goes backwards, so a status that follows a
+    // partial fill has to carry it.
+    void status_with_fill(const Order &o, OrderStatus s, double filled, const std::string &why = {}) {
+        cb.on_order({o.id, s, filled, o.quantity - filled, why});
+    }
 };
 
-// Epoch seconds with known ET meaning (computed from the tz database):
-//   1796022000 = 2026-11-30 02:00 ET  -> trading day 2026-11-29 (session opened Sunday)
-//   1796081400 = 2026-11-30 18:30 ET  -> trading day 2026-11-30 (next session)
-//   1796223600 = 2026-12-02 10:00 ET  -> trading day 2026-12-01
+// Epoch seconds with known ET meaning (computed from the tz database). The key is the CME
+// trade date: a session that opens at 18:00 ET belongs to the next calendar day, so an
+// instant on a Monday afternoon is trade date Monday.
+//   1796022000 = 2026-11-30 02:00 ET  -> trade date 2026-11-30 (session opened Sunday 18:00)
+//   1796081400 = 2026-11-30 18:30 ET  -> trade date 2026-12-01 (Tuesday's session)
+//   1796223600 = 2026-12-02 10:00 ET  -> trade date 2026-12-02
 constexpr std::int64_t kMonEarly = 1796022000;
 constexpr std::int64_t kMonEvening = 1796081400;
 
@@ -688,16 +695,16 @@ void test_daily_loss_within_day_and_rollover() {
 
     check(engine.realized_pnl() < -900, "loss booked overall");
     check(engine.realized_today(clock) < -900, "loss attributed to the trading day");
-    check(engine.trading_day() == "2026-11-29", "trading day is the session open date: " + engine.trading_day());
+    check(engine.trading_day() == "2026-11-30", "trading day is the CME trade date: " + engine.trading_day());
     check(engine.submit(buy(1, 4000), 4000, true, clock) == ExecResult::Blocked,
           "daily loss limit blocks further orders the same day");
     check(engine.block_reason() == "daily realised loss limit", "reason: " + engine.block_reason());
 
     // Same session, a later instant inside it: still the same trading day.
-    check(trading_day_key(1796050800) == "2026-11-29", "10:00 ET is still the same trading day");
+    check(trading_day_key(1796050800) == "2026-11-30", "10:00 ET is still the same trade date");
     // The 17:00-18:00 break still belongs to the session that just closed; 18:00 opens the next one.
-    check(trading_day_key(1796165940) == "2026-11-30", "17:59 ET belongs to the session that opened 11-30");
-    check(trading_day_key(1796081400) == "2026-11-30", "18:30 ET opens the 11-30 trading day");
+    check(trading_day_key(1796165940) == "2026-12-01", "17:59 ET Tuesday is still trade date Tuesday");
+    check(trading_day_key(1796081400) == "2026-12-01", "18:30 ET Monday already belongs to Tuesday's session");
 
     clock = kMonEvening; // new session -> new trading day
     check(engine.realized_today(clock) == 0, "daily counter resets at the session boundary");
@@ -822,7 +829,7 @@ void test_check_preview_is_side_effect_free() {
     const auto verdict = engine.check(buy(1, 4000), 4000, true, clock);
     check(verdict.allowed, "preview approves a valid order");
     check(std::abs(verdict.notional - 400000) < 1e-6, "preview reports notional in currency units");
-    check(verdict.trading_day == "2026-11-29", "preview reports the trading day");
+    check(verdict.trading_day == "2026-11-30", "preview reports the trading day");
     check(engine.orders().empty(), "preview journals nothing");
     check(broker.submitted.empty(), "preview sends nothing");
 
@@ -1665,6 +1672,293 @@ void test_kill_switch_mid_lifecycle() {
           "the persisted reason is restored: " + restarted.halt_reason());
 }
 
+
+// ---------------------------------------------------------------- partial fills
+
+void test_partial_fill_before_acknowledgement() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    std::int64_t clock = kMonEarly;
+    engine.set_clock([&] { return clock; });
+    engine.open();
+    engine.reconcile(snapshot("DU111"), clock);
+
+    // The execution report overtakes the order status: the order is demonstrably working.
+    broker.on_submit = [&](const Order &o) { broker.fill(o, "pre-ack", 1, 4000.0); };
+    check(engine.submit(buy(2, 4000), 4000, true, clock) == ExecResult::Submitted, "2-lot accepted");
+    auto o = *engine.find("paper-1");
+    check(o.status == ExecStatus::PartiallyFilled, "a fill before any status leaves it partially filled");
+    check(o.filled == 1.0, "the executed contract is booked");
+
+    engine.tick(clock + 3600);
+    check(engine.find("paper-1")->status == ExecStatus::PartiallyFilled,
+          "the acknowledgement budget cannot fire once an execution proves the order is working");
+    check(!engine.halted(), "an identified partial fill does not halt the engine");
+}
+
+void test_partial_fill_then_cancel_waits_for_terminal() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    auto limits = limits_for("DU111");
+    limits.max_outstanding_orders = 1;
+    ExecutionEngine engine(broker, journal, limits, "DU111");
+    std::int64_t clock = kMonEarly;
+    engine.set_clock([&] { return clock; });
+    engine.open();
+    engine.reconcile(snapshot("DU111"), clock);
+
+    broker.on_submit = [&](const Order &o) { broker.ack(o); };
+    engine.submit(buy(3, 4000), 4000, true, clock);
+    const auto order = engine.find("paper-1")->order;
+    broker.fill(order, "pf-1", 1, 4000.0);
+    check(engine.find("paper-1")->status == ExecStatus::PartiallyFilled, "one of three filled");
+    check(engine.check(buy(1, 4000), 4000, true, clock + 1).reason == "maximum outstanding orders reached",
+          "a working partial fill still occupies the only slot");
+
+    engine.cancel("paper-1", clock + 5);
+    check(engine.find("paper-1")->status == ExecStatus::CancelPending, "cancel pending after the partial");
+    check(engine.find("paper-1")->filled == 1.0, "the fill survives the cancel request");
+
+    // Only the broker's own terminal status ends the wait; it is what makes the remaining
+    // two contracts dead.
+    broker.status_with_fill(order, OrderStatus::Cancelled, 1);
+    auto o = *engine.find("paper-1");
+    check(o.status == ExecStatus::Cancelled, "broker confirmation closes the order");
+    check(is_terminal(o.status), "cancelled is terminal even with a partial fill");
+    check(std::abs(engine.position(1) - 1.0) < 1e-9, "only the filled contract is held");
+    check(engine.check(buy(1, 4000), 4000, true, clock + 6).allowed,
+          "a settled order releases the outstanding-order slot");
+}
+
+void test_late_fill_after_cancellation_keeps_terminal_state() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    std::int64_t clock = kMonEarly;
+    engine.set_clock([&] { return clock; });
+    engine.open();
+    engine.reconcile(snapshot("DU111"), clock);
+
+    broker.on_submit = [&](const Order &o) { broker.ack(o); };
+    engine.submit(buy(3, 4000), 4000, true, clock);
+    const auto order = engine.find("paper-1")->order;
+    broker.fill(order, "pre-cancel", 1, 4000.0);
+    engine.cancel("paper-1", clock + 5);
+    broker.status_with_fill(order, OrderStatus::Cancelled, 1);
+    check(engine.find("paper-1")->status == ExecStatus::Cancelled, "cancelled with one contract filled");
+
+    // An execution report for a fill that raced the cancel arrives afterwards.
+    broker.fill(order, "late-1", 1, 4000.0);
+    auto o = *engine.find("paper-1");
+    check(o.filled == 2.0, "the late execution is still booked");
+    check(o.status == ExecStatus::Cancelled, "a settled order is not reopened by a late fill");
+    check(is_terminal(o.status), "it stays terminal, so it cannot hold an order slot forever");
+
+    // If the remainder really did fill, completion still wins.
+    broker.fill(order, "late-2", 1, 4000.0);
+    check(engine.find("paper-1")->status == ExecStatus::Filled, "a fully filled order is Filled");
+    check(std::abs(engine.position(1) - 3.0) < 1e-9, "all three contracts booked");
+}
+
+void test_cancel_timeout_measured_from_request() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    auto limits = limits_for("DU111");
+    limits.cancel_timeout_s = 30;
+    ExecutionEngine engine(broker, journal, limits, "DU111");
+    std::int64_t clock = kMonEarly;
+    engine.set_clock([&] { return clock; });
+    engine.open();
+    engine.reconcile(snapshot("DU111"), clock);
+
+    broker.on_submit = [&](const Order &o) { broker.ack(o); };
+    engine.submit(buy(2, 4000), 4000, true, clock);
+    const auto order = engine.find("paper-1")->order;
+    engine.cancel("paper-1", clock + 2); // the budget runs from here
+
+    // A fill arrives 20 s into the cancel and moves the order's updated timestamp.
+    clock = kMonEarly + 22;
+    broker.fill(order, "during-cancel", 1, 4000.0);
+    auto o = *engine.find("paper-1");
+    check(o.status == ExecStatus::CancelPending, "a partial fill during the cancel keeps the cancel pending");
+    check(o.filled == 1.0, "the partial fill is booked");
+    check(o.updated_s == clock && o.cancel_requested_s == kMonEarly + 2,
+          "the fill moved updated_s but not the cancel request instant");
+    engine.tick(kMonEarly + 22);
+    check(engine.find("paper-1")->status == ExecStatus::CancelPending, "20 s in, the budget has not expired");
+
+    engine.tick(kMonEarly + 33);
+    auto after = *engine.find("paper-1");
+    check(after.status == ExecStatus::Quarantined,
+          "31 s after the request the cancel is unconfirmed, whatever the fill did to the timestamps");
+    check(after.note == "cancel not confirmed within 30s", "note names the expired budget: " + after.note);
+    check(engine.halted(), "engine halts on an unconfirmed cancel");
+}
+
+void test_unconfirmed_cancel_after_partial_fill() {
+    TempDir dir;
+    const auto account = std::string("DU111");
+    {
+        FakeBroker broker;
+        EventJournal journal(dir.journal());
+        auto limits = limits_for(account);
+        limits.cancel_timeout_s = 30;
+        ExecutionEngine engine(broker, journal, limits, account);
+        std::int64_t clock = kMonEarly;
+        engine.set_clock([&] { return clock; });
+        engine.open();
+        engine.reconcile(snapshot(account), clock);
+
+        broker.on_submit = [&](const Order &o) { broker.ack(o); };
+        engine.submit(buy(2, 4000), 4000, true, clock);
+        broker.fill(engine.find("paper-1")->order, "unc-1", 1, 4000.0);
+        engine.cancel("paper-1", clock + 2);
+        engine.tick(clock + 40);
+
+        auto o = *engine.find("paper-1");
+        check(o.status == ExecStatus::Quarantined, "unconfirmed cancel quarantines the order");
+        check(engine.halted(), "and halts the engine");
+        check(!engine.check(buy(1, 4000), 4000, true, clock + 41).allowed, "no new orders after the halt");
+    }
+    const auto text = [&] {
+        std::ifstream in(dir.journal());
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    }();
+    check(text.find("exec_quarantine") != std::string::npos, "journal carries exec_quarantine");
+    check(text.find("exec_kill") != std::string::npos, "journal carries exec_kill with the reason");
+    check(text.find("unconfirmed cancel for paper-1") != std::string::npos, "kill reason names the order");
+
+    // Restart: the partial fill survives, the order stays unresolved, nothing is resent.
+    FakeBroker broker2;
+    EventJournal journal2(dir.journal());
+    ExecutionEngine restarted(broker2, journal2, limits_for(account), account);
+    std::int64_t clock = kMonEarly + 60;
+    restarted.set_clock([&] { return clock; });
+    restarted.open();
+    check(restarted.find("paper-1")->status == ExecStatus::Quarantined, "quarantine survives the restart");
+    check(restarted.halted(), "the restart stays halted until reconciliation");
+    check(std::abs(restarted.position(1) - 1.0) < 1e-9, "the partial fill is remembered");
+    Order again = buy(2, 4000);
+    again.client_key = "paper-1";
+    check(restarted.submit(again, 4000, true, clock) == ExecResult::Duplicate,
+          "a restart cannot resubmit the order");
+    check(broker2.submitted.empty(), "the restarted engine sent nothing");
+}
+
+void test_replay_rebuilds_partial_fill_commissions() {
+    TempDir dir;
+    const auto account = std::string("DU111");
+    {
+        FakeBroker broker;
+        EventJournal journal(dir.journal());
+        ExecutionEngine engine(broker, journal, limits_for(account), account);
+        std::int64_t clock = kMonEarly;
+        engine.set_clock([&] { return clock; });
+        engine.open();
+        engine.reconcile(snapshot(account), clock);
+        broker.on_submit = [&](const Order &o) {
+            broker.ack(o);
+            broker.fill(o, "pc-1", 1, 4000.0);
+            broker.cb.on_commission({"pc-1", 2.5, "USD"});
+        };
+        engine.submit(buy(2, 4000), 4000, true, clock);
+        check(std::abs(engine.find("paper-1")->commission - 2.5) < 1e-9, "commission attached to the order");
+    }
+    FakeBroker broker2;
+    EventJournal journal2(dir.journal());
+    ExecutionEngine restarted(broker2, journal2, limits_for(account), account);
+    std::int64_t clock = kMonEarly + 60;
+    restarted.set_clock([&] { return clock; });
+    restarted.open();
+    check(std::abs(restarted.find("paper-1")->commission - 2.5) < 1e-9,
+          "per-order commission is rebuilt from the execution records on replay: " +
+              std::to_string(restarted.find("paper-1")->commission));
+    check(std::abs(restarted.realized_today(clock) + 2.5) < 1e-9,
+          "and the day's fee total is rebuilt too: " + std::to_string(restarted.realized_today(clock)));
+    check(std::abs(restarted.position(1) - 1.0) < 1e-9, "half-filled order remembered");
+    check(restarted.find("paper-1")->status == ExecStatus::Quarantined, "still working, so quarantined");
+}
+
+// ---------------------------------------------------------------- trading day
+
+void test_trading_day_is_the_cme_trade_date() {
+    // 2026-11-30 12:38 ET: the instant the smoke preview reported as "2026-11-29".
+    check(trading_day_key(1796060280) == "2026-11-30",
+          "12:38 ET Monday is trade date Monday, not the Sunday its session opened on: " +
+              trading_day_key(1796060280));
+    check(trading_day_key(1796079599) == "2026-11-30", "17:59:59 ET is still Monday's trade date");
+    check(trading_day_key(1796079600) == "2026-12-01", "18:00:00 ET opens trade date Tuesday");
+    check(trading_day_key(1795993200) == "2026-11-30", "Sunday 18:00 ET is already Monday's trade date");
+    check(trading_day_key(1795820340) == "2026-11-27", "Friday 17:59 ET stays Friday's trade date");
+    // Daylight saving: the boundary is 18:00 local, i.e. 22:00 UTC in July.
+    check(trading_day_key(1784152799) == "2026-07-15", "18:00 EDT boundary, still Wednesday");
+    check(trading_day_key(1784152800) == "2026-07-16", "18:00 EDT rolls to Thursday");
+    check(trading_day_key(1784131200) == "2026-07-15", "12:00 EDT is the same trade date");
+}
+
+void test_daily_loss_resets_exactly_at_the_session_boundary() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    auto limits = limits_for("DU111");
+    limits.max_daily_realized_loss = 500;
+    ExecutionEngine engine(broker, journal, limits, "DU111");
+    std::int64_t clock = kMonEarly;
+    engine.set_clock([&] { return clock; });
+    engine.open();
+    engine.reconcile(snapshot("DU111"), clock);
+
+    broker.on_submit = [&](const Order &o) { broker.ack(o); broker.fill(o, "b-open", 1, 4000.0); };
+    engine.submit(buy(1, 4000), 4000, true, clock);
+    broker.on_submit = [&](const Order &o) { broker.ack(o); broker.fill(o, "b-close", 1, 3990.0); };
+    Order sell = buy(1, 3990);
+    sell.side = Side::Sell;
+    engine.submit(sell, 3990, true, clock);
+    check(engine.realized_today(clock) < -500, "loss over the cap on Monday's trade date");
+
+    check(!engine.check(buy(1, 4000), 4000, true, 1796079599).allowed,
+          "11 seconds before 18:00 ET the loss still counts");
+    check(engine.check(buy(1, 4000), 4000, true, 1796079600).allowed,
+          "the 18:00 ET instant resets the counter to the new trade date");
+    check(engine.realized_today(1796079600) == 0, "no realised loss on the new trade date");
+}
+
+// ---------------------------------------------------------------- alert evidence
+
+void test_alert_evidence_file() {
+    TempDir dir;
+    const auto first = append_alert(dir.journal(), 1796060280, "DU111", "paper-1", "quarantined", 0.5,
+                                "unacknowledged order paper-1; not resent, reconcile manually");
+    std::ifstream in(first);
+    std::string line;
+    std::getline(in, line);
+    check(line == "ALERT 1796060280 account=DU111 key=paper-1 status=quarantined filled=0.5 "
+                   "halt='unacknowledged order paper-1; not resent, reconcile manually'",
+          "alert line: " + line);
+    append_alert(dir.journal(), 1796060290, "DU111", "paper-1", "cancel_pending", 0, "cancel not confirmed");
+    std::ifstream again(first);
+    int lines = 0;
+    std::string text;
+    while (std::getline(again, line)) {
+        ++lines;
+        text += line + "\n";
+    }
+    check(lines == 2, "alerts append, they do not overwrite the previous evidence");
+    check(text.find("status=cancel_pending") != std::string::npos, "the second alert is present");
+    check(append_alert(dir.journal(), 1, "DU111", "k", "quarantined", 0, "a|b\nc").find(".alert") != std::string::npos,
+          "separators are cleaned out of free text");
+    std::ifstream tail_stream(first);
+    std::string last;
+    while (std::getline(tail_stream, line))
+        last = line;
+    check(last.find("halt='a/b/c'") != std::string::npos, "free text cannot smuggle a separator: " + last);
+}
+
 int main() {
     run("full_fill_round_trip", test_full_fill_round_trip);
     run("partial_fills", test_partial_fills);
@@ -1718,6 +2012,15 @@ int main() {
     run("disconnect_cancel", test_disconnect_during_cancel);
     run("kill_mid_lifecycle", test_kill_switch_mid_lifecycle);
 
+    run("partial_fill_before_ack", test_partial_fill_before_acknowledgement);
+    run("partial_fill_then_cancel", test_partial_fill_then_cancel_waits_for_terminal);
+    run("late_fill_after_cancel", test_late_fill_after_cancellation_keeps_terminal_state);
+    run("cancel_timeout_from_request", test_cancel_timeout_measured_from_request);
+    run("unconfirmed_cancel_partial", test_unconfirmed_cancel_after_partial_fill);
+    run("replay_partial_commissions", test_replay_rebuilds_partial_fill_commissions);
+    run("trade_date_boundary", test_trading_day_is_the_cme_trade_date);
+    run("daily_loss_boundary", test_daily_loss_resets_exactly_at_the_session_boundary);
+    run("alert_evidence", test_alert_evidence_file);
     if (failures) {
         std::cerr << failures << " execution check(s) failed (" << checks << " run)\n";
         return 1;
