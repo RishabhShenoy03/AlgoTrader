@@ -154,7 +154,11 @@ def main() -> int:
     ap.add_argument("--stage", choices=STAGES, required=True)
     ap.add_argument("--seeds", type=int, default=500)
     ap.add_argument("--out", default="research/edge-search/runs")
+    ap.add_argument("--lookback", type=int, default=20, help="POST-HOC sensitivity only; the registered rule is 20")
+    ap.add_argument("--k", type=float, default=2.0, help="POST-HOC sensitivity only; the registered rule is 2.0")
     args = ap.parse_args()
+    global LOOKBACK, K
+    LOOKBACK, K = args.lookback, args.k
     bars = load_bars(Path(args.data))
     divs = load_divs(Path(args.dividends) if args.dividends else None)
     tbill = load_tbill(Path(args.tbill) if args.tbill else None)
