@@ -52,15 +52,39 @@ def window(grid, sessions, days, start_mod, minutes, spec, ticks, cond=None, rng
     return out
 
 
+def overnight_window(sessions, days, spec, ticks, rng=None):
+    """Cross-session window: 16:00 open of day i to 09:00 open of day i+1 (N2)."""
+    out = []
+    for i in range(len(days) - 1):
+        a, b = sessions[days[i]], sessions[days[i + 1]]
+        st = HM(16)
+        if rng is not None:
+            st = rng.choice([HM(h) for h in (9, 10, 11, 12, 13, 14, 15, 16)])
+        if st not in a or HM(9) not in b or (days[i + 1] - days[i]).days > 4:
+            continue
+        e_ref, x_ref = a[st].o, b[HM(9)].o
+        if abs(x_ref / e_ref - 1) > 0.08:
+            continue  # roll or data glitch guard
+        e = math.ceil((e_ref + ticks * spec["tick"]) / spec["tick"] - 1e-9) * spec["tick"]
+        x = math.floor((x_ref - ticks * spec["tick"]) / spec["tick"] + 1e-9) * spec["tick"]
+        gross = (x_ref - e_ref) * spec["mult"]
+        net = (x - e) * spec["mult"] - 2 * spec["fee"]
+        out.append({"td": days[i + 1], "entry": a[st].ts, "exit": b[HM(9)].ts, "gross": gross, "net": net, "bps": net / (e_ref * spec["mult"]) * 1e4})
+    return out
+
+
 def summarize(tr):
     nets = [t["net"] for t in tr]
     n = len(nets)
     if n < 3:
         return {"n": n}
     m, sd = statistics.fmean(nets), statistics.stdev(nets)
+    g = [t["gross"] for t in tr]
+    gm, gsd = statistics.fmean(g), statistics.stdev(g)
     bps = statistics.fmean(t["bps"] for t in tr)
     top5 = sum(sorted(nets, reverse=True)[:5])
     return {"n": n, "sum_net": round(sum(nets), 2), "mean_net": round(m, 3), "mean_bps": round(bps, 3), "t": round(m / (sd / math.sqrt(n)), 2),
+            "mean_gross": round(gm, 3), "t_gross": round(gm / (gsd / math.sqrt(n)), 2),
             "win_rate": round(sum(1 for x in nets if x > 0) / n, 3), "net_without_top5": round(sum(nets) - top5, 2),
             "by_year": {y: round(sum(t["net"] for t in tr if t["td"].year == y), 2) for y in sorted({t["td"].year for t in tr})}}
 
@@ -113,8 +137,10 @@ def main() -> int:
             sessions, _ = data[mk]
             days = sorted(sessions)
         res = {}
+        runner = (lambda sess, dd, spec, ticks, rng=None: overnight_window(sess, dd, spec, ticks, rng=rng)) if name == "N2" else \
+                 (lambda sess, dd, spec, ticks, rng=None: window(grid, sess, dd, st, mins, spec, ticks, cond=cond, rng=rng))
         for cname, ticks in COSTS.items():
-            tr = window(grid, sessions, days, st, mins, SPEC[mk], ticks, cond=cond)
+            tr = runner(sessions, days, SPEC[mk], ticks)
             res[cname] = summarize(tr)
             if cname == "base":
                 with (out / f"{name}_trades.csv").open("w", newline="") as fh:
@@ -122,13 +148,13 @@ def main() -> int:
                     w.writerow(["td", "entry", "exit", "gross", "net", "bps"])
                     w.writerows([(t["td"], t["entry"], t["exit"], round(t["gross"], 2), round(t["net"], 2), round(t["bps"], 3)) for t in tr])
                 rng = random.Random(20261201)
-                totals = sorted(sum(t["net"] for t in window(grid, sessions, days, st, mins, SPEC[mk], 1.0, cond=cond, rng=rng)) for _ in range(args.seeds))
+                totals = sorted(sum(t["net"] for t in runner(sessions, days, SPEC[mk], 1.0, rng=rng)) for _ in range(args.seeds))
                 actual = res["base"].get("sum_net", 0.0)
                 res["random_hour_control"] = {"seeds": args.seeds, "p5": round(totals[int(0.05 * len(totals))], 2), "p50": round(totals[len(totals) // 2], 2),
                                               "p95": round(totals[int(0.95 * len(totals))], 2), "actual": actual, "percentile": round(sum(1 for x in totals if x < actual) / len(totals), 3)}
-        # placebo on ZN with the same window
+        # placebo on ZN with the same window (judged on gross t, since ZN's tick cost dominates its hourly P&L)
         zs, _ = data["ZN"]
-        res["placebo_ZN"] = summarize(window(grid, zs, sorted(zs), st, mins, SPEC["ZN"], 1.0))
+        res["placebo_ZN"] = summarize(runner(zs, sorted(zs), SPEC["ZN"], 1.0))
         report["arms"][name] = res
     # ES hour-of-day table and cash-hours control (dev only)
     sessions, _ = data["ES"]

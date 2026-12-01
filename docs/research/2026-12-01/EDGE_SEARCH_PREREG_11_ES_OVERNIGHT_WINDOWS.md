@@ -47,6 +47,15 @@ trades ≤ 0; or not above the random-hour control's 95th percentile; or the ZN 
 same sign with t ≥ 2 (then it is a clock artefact of the data, not an equity effect). Evaluation
 (one run): fails if mean net ≤ 0, or < 50% of development mean, or stress net ≤ 0 in both stages.
 
+## Amendment after run 1 (mechanics and one criterion wording)
+
+Run 1 (`overnight_windows_dev_20261201T133836Z`) could not evaluate N2 because the window code
+required contiguous slots inside one session; N2 spans the 17:00 break and is now implemented as
+"16:00 open of day i to 09:00 open of day i+1", skipping gaps longer than four calendar days and
+moves above 8% (roll guard). The ZN placebo criterion is judged on the **gross** t-statistic: ZN's
+one-tick cost ($15.6) dominates its hourly P&L and made the net placebo "significant" purely from
+cost. Arms, clocks, costs and the other criteria are unchanged; run 1 is kept.
+
 ## What this cannot show
 
 A development pass reproduces the papers; the question of interest is evaluation. Because the
