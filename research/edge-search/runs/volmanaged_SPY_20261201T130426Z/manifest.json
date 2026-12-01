@@ -1,0 +1,23 @@
+{
+  "data": "results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.csv",
+  "data_sha256": "2686c74dd873bcc7e9d9a511ed3aca0ec143495c34643e3d8041a9d06eaeacc8",
+  "dividends": "results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.dividends.csv",
+  "tbill": "results/edge-search/data/IRX_tbill_2col.csv",
+  "commit": "c32c896a92eca7507b6eafe44ab4d1b609649f3c",
+  "command": "scripts/edge_search_volmanaged.py --data results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.csv --dividends results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.dividends.csv --tbill results/edge-search/data/IRX_tbill_2col.csv",
+  "generated_utc": "20261201T130426Z",
+  "c": 0.0012288863749522344,
+  "dev": [
+    "1993-02-01",
+    "2010-12-31"
+  ],
+  "eval": [
+    "2011-01-01",
+    "2026-06-30"
+  ],
+  "margin_spread": 0.015,
+  "costs": {
+    "base": 0.005,
+    "stress": 0.02
+  }
+}
