@@ -98,8 +98,10 @@ def main() -> int:
                 break
         rec["spot_close"] = sp
         # candidate expirations near E_next (the listed monthly may be Thursday if Friday is a holiday)
+        # DoltHub labels some monthly expirations by the Monday after the third Friday (+3) or by
+        # the Thursday before a holiday (-1); probe those offsets and take the first with rows.
         exp_rows = None
-        for k in (0, -1, 1, -2, 2):
+        for k in (0, 3, -1, 1, 2, -2):
             ex = (E_next + dt.timedelta(days=k)).isoformat()
             lo_k, hi_k = (sp * (1 - args.strike_band), sp * (1 + args.strike_band)) if sp else (0, 1e9)
             rows = query(f"SELECT strike,bid,ask,vol,delta,expiration FROM option_chain WHERE date='{rec['snapshot']}' AND act_symbol='{args.symbol}' "
