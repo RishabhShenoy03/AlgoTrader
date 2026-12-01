@@ -397,7 +397,33 @@ What this does and does not establish:
 - Execution: the model assumes MOO fills at the official open. In SPY that is a reasonable
   assumption for $50k; it is still an assumption until measured.
 
-Next step for this arm, in order: (1) 60-session shadow log on the paper account comparing IBKR's
+**Against simply holding SPY (`research/edge-search/runs/meanrev_vs_buy_and_hold.md`).** Equity
+curves chained across stages (fixed $50k sizing, so strategy P&L is additive while buy-and-hold
+compounds with dividends reinvested), T-bill interest while flat, and a static mix with the
+strategy's own average exposure (20.3% SPY / 79.7% T-bills, rebalanced daily, cost-free):
+
+| 1995-01 to 2026-06 | Multiple | CAGR | Ann. vol | Sharpe | Max DD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Strategy | 3.38× | 3.95% | 5.7% | 0.28 | 16.3% |
+| SPY buy-and-hold | 28.25× | 11.19% | 19.0% | 0.53 | 55.2% |
+| Static 20% SPY / 80% T-bills | 7.44× | 6.58% | 8.4% | 0.51 | 21.0% |
+| T-bills | 2.15× | 2.46% | | | 0% |
+
+By regime: the strategy loses less than SPY in every bear (dot-com −3% a year vs −22%; GFC −7% vs
+−43%; 2022 +1% vs −31%) and lags badly in every bull (2009 to 2019: 2.9% vs 17.2% a year; 2023 to
+mid-2026: 5.5% vs 22.9%). Calendar years: beat SPY in 9 of 32, beat cash in 22 of 32. Rolling
+5-year windows: beat SPY in 25%, beat cash in 70%, beat the static mix in 25%.
+
+So the honest classification: the entry timing is statistically real (it beats random timing with
+identical exposure in both stages, which is the only thing the pre-registered test claimed), but
+**as an investment it is dominated**: a constant 20% allocation to SPY has the same average
+exposure, a higher return, a higher Sharpe (0.51 vs 0.28) and only a slightly deeper drawdown,
+with no trading at all. The strategy's one real property is a shallow drawdown in bear markets
+bought at the price of most of the bull market. For someone able to hold SPY through a 55%
+drawdown, long-and-hold wins by 8 percentage points a year over 31 years; for someone who cannot,
+the static mix is the better instrument. There is no case here for the activity itself.
+
+Next step for this arm, in order (only if the drawdown profile, not the return, is what you want): (1) 60-session shadow log on the paper account comparing IBKR's
 MOO/MOC prints with Yahoo's open/close (no strategy orders needed; a 1-share MOO order would do,
 with your authorization); (2) if fills match, a paper run of the rule itself at $50k; (3) only then a
 discussion of sizing. No change to the rule in the meantime.
