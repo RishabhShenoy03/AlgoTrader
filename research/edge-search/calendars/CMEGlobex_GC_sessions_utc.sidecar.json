@@ -1,0 +1,10 @@
+{
+  "calendar": "CMEGlobex_GC",
+  "pandas_market_calendars": "5.7.0",
+  "start": "2010-06-01",
+  "end": "2027-12-31",
+  "sessions": 4539,
+  "generated_utc": "2026-12-01T08:44:48.101344+00:00",
+  "sha256": "1b9d342a0ddf04f26a62e0369e5dc0b4e1185f0b76bbe3ec6c5540cc3fd1cb96",
+  "note": "third-party reconstruction of CME product hours and holidays; verify disputed dates against CME notices"
+}
