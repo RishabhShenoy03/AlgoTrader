@@ -1,0 +1,14 @@
+{
+  "symbol": "QQQ",
+  "interval": "1d",
+  "range": "725846400:1796115878",
+  "retrieved_utc": "20261201T090441Z",
+  "rows": 6975,
+  "first": "1999-03-10T14:30:00Z",
+  "last": "2026-11-30T14:30:00Z",
+  "exchange_tz": "America/New_York",
+  "data_granularity": "1d",
+  "raw_sha256": "393cac2b3299d66e7ead8645209e870e9cc96df024a755b070ee1746e22dd7f7",
+  "csv_sha256": "ee775262cdfab9755e453924979d3bf60c5ae51441f18d1f9517fcd299ff985a",
+  "source": "Yahoo Finance v8 chart endpoint; vendor front-month stitch; personal research use"
+}

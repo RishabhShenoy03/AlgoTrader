@@ -426,6 +426,55 @@ def main() -> int:
     if "M2" in arms:
         report["arms"]["M2_mom_1600_to_close"] = run_mom("M2", HM(18), HM(16), HM(16), 60, True)
 
+    if "B1" in arms and args.resolution == 15:
+        # Baltussen et al. (2021) pit-close spec: sign(13:00 open - previous session's 13:30 open),
+        # trade 13:00 open -> 13:30 open. Previous session = previous trade date with that bar.
+        res = {}
+        prev_day = {days[i]: days[i - 1] for i in range(1, len(days))}
+        for cname, cost in COSTS.items():
+            trades = []
+            for d in days:
+                p = prev_day.get(d)
+                if p is None:
+                    continue
+                s, ps = sessions[d], sessions[p]
+                if HM(13, 30) not in ps or HM(13) not in s or HM(13, 30) not in s:
+                    continue
+                settle_proxy = ps[HM(13, 30)].o
+                sig = s[HM(13)].o - settle_proxy
+                if sig == 0 or s[HM(13)].jump or s[HM(13, 30)].jump:
+                    continue
+                direction = 1 if sig > 0 else -1
+                entry_ref, exit_ref = s[HM(13)].o, s[HM(13, 30)].o
+                entry = fill(entry_ref, direction == 1, cost["ticks"])
+                exit_ = fill(exit_ref, direction == -1, cost["ticks"])
+                trades.append({"td": d, "entry_time": s[HM(13)].ts, "exit_time": s[HM(13, 30)].ts, "dir": direction,
+                               "signal": sig, "entry_ref": entry_ref, "exit_ref": exit_ref, "entry": entry, "exit": exit_,
+                               "gross": direction * (exit_ref - entry_ref) * MULT,
+                               "net": direction * (exit_ - entry) * MULT - 2 * cost["fee"],
+                               "last_ret": (exit_ref - entry_ref) / entry_ref, "prior_ret": sig / settle_proxy})
+            res[cname] = summarize(trades)
+            if cname == "base":
+                write_trades(out / "B1_base_trades.csv", trades)
+                b, tstat, n = ols_t([t["prior_ret"] for t in trades], [t["last_ret"] for t in trades])
+                res["ols_slope"], res["ols_t"], res["ols_n"] = b, tstat, n
+                rng = random.Random(20261201)
+                rand = []
+                for _ in range(args.seeds):
+                    tot = 0.0
+                    for t in trades:
+                        dd = rng.choice((1, -1))
+                        e = fill(t["entry_ref"], dd == 1, cost["ticks"])
+                        x = fill(t["exit_ref"], dd == -1, cost["ticks"])
+                        tot += dd * (x - e) * MULT - 2 * cost["fee"]
+                    rand.append(tot)
+                rand.sort()
+                actual = res["base"]["sum_net"] if res["base"].get("n") else 0.0
+                report["controls"]["B1_random_sign"] = {"seeds": args.seeds, "p5": round(rand[int(0.05 * len(rand))], 2),
+                                                        "p50": round(rand[len(rand) // 2], 2), "p95": round(rand[int(0.95 * len(rand))], 2),
+                                                        "actual": actual, "actual_percentile": round(sum(1 for x in rand if x < actual) / len(rand), 3)}
+        report["arms"]["B1_gc_intraday_momentum_1300_to_1330"] = res
+
     if "C1" in arms:
         res, skip_tot = {}, defaultdict(int)
         allcosts = dict(COSTS)
