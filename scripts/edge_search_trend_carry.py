@@ -141,41 +141,50 @@ def run(markets, universe, forecast_fn, stage, capital, tick_mult, seed=None):
     pos = {m: 0.0 for m in universe}
     gross_by_m, cost_total, trades = {m: 0.0 for m in universe}, 0.0, {m: 0 for m in universe}
     per_m_pnl = {m: pd.Series(0.0, index=dates) for m in universe}
+    pnl_arr = np.zeros(len(dates))
+    per_m_arr = {m: np.zeros(len(dates)) for m in universe}
+    date_pos = {d: i for i, d in enumerate(dates)}
     for m in universe:
         mk = markets[m]
         price, ret = mk["price"], mk["ret"]
         vol = ret.ewm(span=VOL_SPAN).std() * math.sqrt(252)
         f = forecast_fn(m, mk)
         mult, tick_usd, fee = SPECS[m]
+        # align everything to the stage dates once (plain arrays; the per-day loop is then cheap)
+        common = [d for d in dates if d in ret.index and d in price.index]
+        idxs = np.array([date_pos[d] for d in common])
+        p_arr = price.reindex(common).to_numpy(dtype=float)
+        r_arr = ret.reindex(common).to_numpy(dtype=float)
+        v_arr = vol.reindex(common).to_numpy(dtype=float)
+        f_arr = f.reindex(common).to_numpy(dtype=float)
+        if seed is not None:
+            signs = np.array([seed_sign(seed, m, d) for d in common])
+            f_arr = np.abs(f_arr) * signs
         avg_abs = None
-        for i, d in enumerate(dates):
-            if d not in ret.index or d not in price.index:
+        p = 0.0
+        for k in range(len(common)):
+            pr, r, sv, fv = p_arr[k], r_arr[k], v_arr[k], f_arr[k]
+            if np.isfinite(pr) and np.isfinite(r):
+                day = p * mult * pr * (math.exp(r) - 1)
+                pnl_arr[idxs[k]] += day
+                per_m_arr[m][idxs[k]] += day
+            if not (np.isfinite(fv) and np.isfinite(sv) and sv > 0 and np.isfinite(pr)):
                 continue
-            # pnl on yesterday's position with today's return
-            notional = pos[m] * price.get(d, np.nan) * mult
-            r = ret.loc[d]
-            if np.isfinite(notional) and r == r:
-                day = pos[m] * mult * price.loc[d] * (math.exp(r) - 1)
-                pnl.loc[d] += day
-                per_m_pnl[m].loc[d] += day
-            # new target from today's signal, executed next day (approximated at today's close)
-            fv, sv = f.get(d, np.nan), vol.get(d, np.nan)
-            if not (np.isfinite(fv) and np.isfinite(sv) and sv > 0):
-                continue
-            if seed is not None:
-                fv = abs(fv) * seed_sign(seed, m, d)
-            target = capital * TARGET_VOL * IDM * (1.0 / n) * fv / (sv * mult * price.loc[d])
-            target = max(min(target, LEV_CAP * capital / (mult * price.loc[d]) / n), -LEV_CAP * capital / (mult * price.loc[d]) / n)
+            cap_ct = LEV_CAP * capital / (mult * pr) / n
+            target = capital * TARGET_VOL * IDM * (1.0 / n) * fv / (sv * mult * pr)
+            target = max(min(target, cap_ct), -cap_ct)
             if avg_abs is None:
                 avg_abs = abs(target) + 1e-9
             avg_abs = 0.98 * avg_abs + 0.02 * abs(target)
-            if abs(target - pos[m]) > BUFFER * avg_abs:
-                delta = abs(target - pos[m])
-                c = delta * (fee + tick_mult * tick_usd)
-                pnl.loc[d] -= c
+            if abs(target - p) > BUFFER * avg_abs:
+                c = abs(target - p) * (fee + tick_mult * tick_usd)
+                pnl_arr[idxs[k]] -= c
                 cost_total += c
                 trades[m] += 1
-                pos[m] = target
+                p = target
+        pos[m] = p
+    pnl = pd.Series(pnl_arr, index=dates)
+    per_m_pnl = {m: pd.Series(per_m_arr[m], index=dates) for m in universe}
     eq = capital + pnl.cumsum()
     daily = pnl / capital
     years = (dates[-1] - dates[0]).days / 365.25
