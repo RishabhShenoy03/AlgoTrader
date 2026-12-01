@@ -471,6 +471,42 @@ consensus magnitudes (+0.1 Sharpe for vol management, 2 bps a night for the over
 sub-bp intraday effects in gold) are being reproduced faithfully; none of them is large enough to
 beat holding the index at equal risk once retail costs and out-of-sample decay are applied.
 
+### 5g. Experiments 8 to 11: diversified futures and index-futures clock windows (Databento daily and hourly)
+
+Data: $5.43 of Databento daily bars (all expiries for equity, rates and FX; front-two continuous
+for 23 products) and $2.91 of hourly ES/NQ/ZN front-month bars. All pre-registered before running;
+development stages only; nothing reached evaluation. Two mechanics defects were found by the
+pre-registered diagnostics and corrected with amendments (experiment 8 buffer, experiment 11 N2
+window and placebo wording); both run-1 outputs are kept.
+
+| Exp | Arm (development window) | Result | Verdict |
+| --- | --- | --- | --- |
+| 8 | T1 triple-EWMAC trend, 10 markets, 15% vol target, 2010-07 to 2018-12 | net Sharpe −0.15 (U1), −0.25 (U2); long-only vol-scaled control 0.55; turnover still ~80 RT/market/yr after the fix | fail; the implementation trades too often, and even gross (~+0.4) is below long-only in the 2010s |
+| 8 | TC1 trend + carry 50/50 | net Sharpe 0.34 (U1), 0.17 (U2) | fail (< long-only + 0.15) |
+| 9 | E1 long ZN L−8 to L−1 (month-end flows) | +10.5 bps/event, t 1.57, 97th pct of random windows; gold placebo −12.7 bps | fail on t; the sign and placebo behave as the paper says |
+| 9 | E2 long ES L−1 to L+3 (turn of month) | +13.4 bps/event, t 0.81, 54th pct; the "weak" pre-window is +16.8 bps | fail; no turn-of-month structure in ES 2010 to 2018 |
+| 10 | X1 cross-sectional carry within class, 23 markets | Sharpe −0.34; only rates positive | fail |
+| 10 | X2 cross-sectional 12-1 momentum | Sharpe −0.32; no class positive | fail |
+| 11 | N1 ES long 02:00→03:00 ET | gross t = **5.0** (the only hour past Bonferroni, exactly the published drift); net −$3.14 per MES per trade | fail: ~1.3 bp gross vs ~5 bp round trip at MES size |
+| 11 | N2 ES full overnight 16:00→09:00 | gross ≈ +$2.35 per MES per night (~3 bps); net −$2.07 | fail; same arithmetic as SPY overnight in experiments 4 and 5 |
+| 11 | N3 NQ 02:00→03:00; N1c conditional | negative net | fail |
+
+Critique of my own implementation, for the record: experiment 8's turnover is still far above the
+literature's 2 to 6 round trips per market per year after the buffer fix, so T1's net number should
+be read as "this implementation" rather than "trend"; an independently written system
+(pysystemtrade) is the right cross-check before concluding anything about trend itself, and the
+gross Sharpe of about +0.4 against long-only's 0.55 in a long-only decade is consistent with the
+published 2010s drought either way. Experiments 9 to 11 are faithful to their sources and their
+development failures are informative: the month-end Treasury window and the 02:00 ET ES hour both
+reproduce the published *sign and shape* and both fall short of a retail cost line or a t = 2 bar.
+
+**Loop status after eleven experiments:** the published effects keep reproducing in gross terms and
+keep losing to retail costs or to a static allocation. The free-data, known-literature space for a
+small futures and ETF account is close to exhausted. The one major, persistent premium not yet
+tested here is the equity volatility risk premium via index put-writing (Cboe PUT index, 30+ years
+of evidence), which needs option-chain data; the free DoltHub archive (2019 onward) is the next
+data source to evaluate.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.
