@@ -1,0 +1,17 @@
+{
+  "request": {
+    "dataset": "GLBX.MDP3",
+    "schema": "ohlcv-1h",
+    "symbols": [
+      "ES.v.0",
+      "NQ.v.0",
+      "ZN.v.0"
+    ],
+    "stype_in": "continuous",
+    "start": "2010-06-06",
+    "end": "2026-12-01"
+  },
+  "usd": 2.911136075854,
+  "rows": 293779,
+  "sha256": "447e12ba9ec220597d573747e63ad083200ff2e3005b8238364d209a3ecc9959"
+}

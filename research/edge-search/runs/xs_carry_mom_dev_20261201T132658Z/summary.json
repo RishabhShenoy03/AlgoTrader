@@ -1,0 +1,216 @@
+{
+  "stage": "dev",
+  "markets": [
+    "ES",
+    "NQ",
+    "RTY",
+    "YM",
+    "ZN",
+    "ZB",
+    "ZF",
+    "ZT",
+    "6E",
+    "6B",
+    "6J",
+    "6A",
+    "6C",
+    "CL",
+    "NG",
+    "GC",
+    "SI",
+    "HG",
+    "PL",
+    "ZC",
+    "ZS",
+    "ZW",
+    "LE",
+    "HE"
+  ],
+  "X1_carry_1x": {
+    "sharpe": -0.344,
+    "ann_return": -0.0293,
+    "ann_vol": 0.0852,
+    "max_dd": -0.4153,
+    "cost_pct_per_year": 0.0019,
+    "turnover_per_year": 10.79,
+    "by_year": {
+      "2011": 0.0237,
+      "2012": 0.0323,
+      "2013": -0.1548,
+      "2014": -0.1985,
+      "2015": -0.0329,
+      "2016": -0.0253,
+      "2017": 0.0888,
+      "2018": -0.0046
+    },
+    "class_gross_sharpe": {
+      "equity": -0.05,
+      "rates": 0.54,
+      "fx": -0.3,
+      "energy_metals": -0.26,
+      "ags": -0.12
+    },
+    "n_positive_classes": 1
+  },
+  "X1_carry_3x": {
+    "sharpe": -0.37,
+    "ann_return": -0.0315,
+    "ann_vol": 0.0852,
+    "max_dd": -0.4193,
+    "cost_pct_per_year": 0.0046,
+    "turnover_per_year": 10.79,
+    "by_year": {
+      "2011": 0.0224,
+      "2012": 0.0296,
+      "2013": -0.1574,
+      "2014": -0.2011,
+      "2015": -0.0355,
+      "2016": -0.028,
+      "2017": 0.0862,
+      "2018": -0.0072
+    },
+    "class_gross_sharpe": {
+      "equity": -0.05,
+      "rates": 0.54,
+      "fx": -0.3,
+      "energy_metals": -0.26,
+      "ags": -0.12
+    },
+    "n_positive_classes": 1
+  },
+  "X2_mom_12_1_1x": {
+    "sharpe": -0.316,
+    "ann_return": -0.0275,
+    "ann_vol": 0.0869,
+    "max_dd": -0.2697,
+    "cost_pct_per_year": 0.0041,
+    "turnover_per_year": 25.48,
+    "by_year": {
+      "2011": -0.044,
+      "2012": -0.1763,
+      "2013": 0.0772,
+      "2014": 0.0764,
+      "2015": -0.1054,
+      "2016": 0.0139,
+      "2017": 0.0677,
+      "2018": -0.1635
+    },
+    "class_gross_sharpe": {
+      "equity": -0.12,
+      "rates": -0.32,
+      "fx": -0.1,
+      "energy_metals": -0.16,
+      "ags": -0.17
+    },
+    "n_positive_classes": 0
+  },
+  "X2_mom_12_1_3x": {
+    "sharpe": -0.364,
+    "ann_return": -0.0316,
+    "ann_vol": 0.0869,
+    "max_dd": -0.2945,
+    "cost_pct_per_year": 0.0092,
+    "turnover_per_year": 25.48,
+    "by_year": {
+      "2011": -0.0466,
+      "2012": -0.1815,
+      "2013": 0.0721,
+      "2014": 0.0712,
+      "2015": -0.1106,
+      "2016": 0.0088,
+      "2017": 0.0626,
+      "2018": -0.1686
+    },
+    "class_gross_sharpe": {
+      "equity": -0.12,
+      "rates": -0.32,
+      "fx": -0.1,
+      "energy_metals": -0.16,
+      "ags": -0.17
+    },
+    "n_positive_classes": 0
+  },
+  "X3_carry_mom_50_50_1x": {
+    "sharpe": -0.453,
+    "ann_return": -0.0284,
+    "ann_vol": 0.0627
+  },
+  "control_ts_carry": {
+    "sharpe": 0.693,
+    "ann_return": 0.0996,
+    "ann_vol": 0.1436,
+    "max_dd": -0.2029,
+    "cost_pct_per_year": 0.0018,
+    "turnover_per_year": 10.44,
+    "by_year": {
+      "2011": 0.0912,
+      "2012": 0.1287,
+      "2013": 0.3459,
+      "2014": 0.0223,
+      "2015": 0.2195,
+      "2016": -0.0711,
+      "2017": 0.0837,
+      "2018": 0.1002
+    },
+    "class_gross_sharpe": {
+      "equity": 0.79,
+      "rates": 0.28,
+      "fx": -0.05,
+      "energy_metals": 0.26,
+      "ags": 0.09
+    },
+    "n_positive_classes": 4
+  },
+  "control_ts_mom": {
+    "sharpe": -0.0,
+    "ann_return": -0.0001,
+    "ann_vol": 0.1503,
+    "max_dd": -0.3582,
+    "cost_pct_per_year": 0.0044,
+    "turnover_per_year": 29.28,
+    "by_year": {
+      "2011": -0.1243,
+      "2012": -0.248,
+      "2013": 0.1178,
+      "2014": 0.173,
+      "2015": 0.2268,
+      "2016": -0.1643,
+      "2017": 0.0782,
+      "2018": -0.0597
+    },
+    "class_gross_sharpe": {
+      "equity": 0.34,
+      "rates": -0.04,
+      "fx": 0.03,
+      "energy_metals": 0.05,
+      "ags": -0.5
+    },
+    "n_positive_classes": 3
+  },
+  "control_long_only_equal_risk": {
+    "sharpe": -0.091,
+    "ann_return": -0.0182,
+    "ann_vol": 0.1988,
+    "max_dd": -0.542,
+    "cost_pct_per_year": 0.0012,
+    "turnover_per_year": 7.49,
+    "by_year": {
+      "2011": -0.1398,
+      "2012": 0.0983,
+      "2013": 0.0116,
+      "2014": -0.059,
+      "2015": -0.3554,
+      "2016": 0.1475,
+      "2017": 0.253,
+      "2018": -0.1244
+    }
+  },
+  "control_random_ranking": {
+    "seeds": 200,
+    "p10": -0.548,
+    "p50": -0.124,
+    "p90": 0.355,
+    "X1_percentile": 0.265,
+    "X2_percentile": 0.29
+  }
+}
