@@ -1,0 +1,14 @@
+{
+  "continuous_csv": "results/databento/basket_20261201T130535Z/continuous_v0_v1_all.csv",
+  "sha256": "dd174de986429b7f1ec7597bc1b11f2d57d1a2b8114dd52c763b4236af476ce0",
+  "map": "results/databento/basket_20261201T130535Z/continuous_raw_symbol_map.json",
+  "gc_daily_csv": "results/databento/20261201T084152Z/ohlcv-1d_GC_MGC_MCL_2010-06-06_2026-12-01.csv",
+  "commit": "2792a00e70507037bb21d0093f27dde8bca58768",
+  "command": "scripts/edge_search_month_end.py --continuous-csv results/databento/basket_20261201T130535Z/continuous_v0_v1_all.csv --map results/databento/basket_20261201T130535Z/continuous_raw_symbol_map.json --gc-daily-csv results/databento/20261201T084152Z/ohlcv-1d_GC_MGC_MCL_2010-06-06_2026-12-01.csv --stage dev --seeds 300",
+  "generated_utc": "20261201T132336Z",
+  "stage": [
+    "2010-07-01",
+    "2018-12-31"
+  ],
+  "notional": 100000.0
+}
