@@ -29,8 +29,15 @@ def sha256(path: Path) -> str:
 
 
 def fetch(symbol: str, interval: str, range_: str) -> dict:
+    # `range` may be a Yahoo keyword (60d, 730d, max) or an explicit epoch span "P1:P2";
+    # long daily spans must use explicit periods or Yahoo silently coarsens the granularity.
+    if ":" in range_:
+        p1, p2 = range_.split(":", 1)
+        span = f"period1={p1}&period2={p2}"
+    else:
+        span = f"range={range_}"
     url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.request.quote(symbol)}"
-           f"?interval={interval}&range={range_}&includePrePost=true")
+           f"?interval={interval}&{span}&includePrePost=true")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return json.load(resp)
