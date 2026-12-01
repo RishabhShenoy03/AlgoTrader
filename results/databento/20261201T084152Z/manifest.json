@@ -1,0 +1,75 @@
+{
+  "dataset": "GLBX.MDP3",
+  "requests": [
+    {
+      "dataset": "GLBX.MDP3",
+      "schema": "definition",
+      "symbols": [
+        "GC.FUT",
+        "MGC.FUT",
+        "MCL.FUT"
+      ],
+      "stype_in": "parent",
+      "start": "2010-06-06",
+      "end": "2026-12-01",
+      "usd": 3.5332,
+      "billable_bytes": 2231585200
+    },
+    {
+      "dataset": "GLBX.MDP3",
+      "schema": "ohlcv-1d",
+      "symbols": [
+        "GC.FUT",
+        "MGC.FUT",
+        "MCL.FUT"
+      ],
+      "stype_in": "parent",
+      "start": "2010-06-06",
+      "end": "2026-12-01",
+      "usd": 2.449,
+      "billable_bytes": 13839728
+    },
+    {
+      "dataset": "GLBX.MDP3",
+      "schema": "ohlcv-1m",
+      "symbols": [
+        "GC.FUT",
+        "MGC.FUT",
+        "MCL.FUT"
+      ],
+      "stype_in": "parent",
+      "start": "2010-06-06",
+      "end": "2026-12-01",
+      "usd": 103.2877,
+      "billable_bytes": 1584347632
+    }
+  ],
+  "total_usd_quoted": 109.2698,
+  "retrieved_utc": "20261201T084152Z",
+  "files": [
+    {
+      "schema": "ohlcv-1d",
+      "dbn": "ohlcv-1d_GC_MGC_MCL_2010-06-06_2026-12-01.dbn.zst",
+      "dbn_sha256": "5210fb4d8498dc8942c12f3e0b78371f961ccb14a653a6cf8fff0d4ea856addb",
+      "csv": "ohlcv-1d_GC_MGC_MCL_2010-06-06_2026-12-01.csv",
+      "csv_sha256": "2774683c8843f15a524acf5964462cef0a2ecb79f8e0da97a10b7f066591653d",
+      "rows": 247138
+    }
+  ],
+  "batch_jobs": [
+    {
+      "schema": "definition",
+      "job_id": "GLBX-20261201-8LRE9YNMAS",
+      "state": "queued",
+      "cost_usd": null,
+      "name": "definition_GC_MGC_MCL_2010-06-06_2026-12-01"
+    },
+    {
+      "schema": "ohlcv-1m",
+      "job_id": "GLBX-20261201-UH96DLF8BK",
+      "state": "queued",
+      "cost_usd": null,
+      "name": "ohlcv-1m_GC_MGC_MCL_2010-06-06_2026-12-01"
+    }
+  ]
+}
