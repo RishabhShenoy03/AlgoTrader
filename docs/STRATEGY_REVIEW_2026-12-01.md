@@ -352,6 +352,56 @@ with a credible published prior reproduced the published *gross* pattern and non
 costs. Continuing to run new arms on the same data would now be a search for a false positive; the
 batch is closed as declared.
 
+### 5e. Experiment 6: daily SPY Bollinger mean reversion (owner's proposal). First pass on both stages.
+
+Pre-registered in `EDGE_SEARCH_PREREG_6_SPY_MEANREV.md` before the run. Rule: after the close,
+20-day mean and population SD of closes; if flat and close < mean − 2 SD, buy at the next official
+open; if long and close > mean, sell at the next open; long only, one position, $50,000 per entry in
+whole shares. Costs: IBKR Fixed ($0.005/share, $1 min, 1% max), SEC fee on sells, 0.5 c/share
+auction slippage (stress 2 c). Dividends credited while held; 13-week T-bill (Yahoo `^IRX`, FRED
+was unreachable) on idle cash, reported separately. Data: Yahoo SPY daily, opens unreliable before
+1995 so the sample starts there.
+
+| Stage | Trades | Net | Mean / trade | t | Win | Net w/o top 5 | Random-entry control p95 | Exposure-scaled B&H | Exposure | Max MTM DD | CAGR (with T-bill) | B&H CAGR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development 1995 to 2012 | 85 | **+$41,970** | $494 | **2.02** | 71% | +$21,345 | $23,864 (actual at 100th pct) | $31,348 | 21.7% | 20.5% | 3.5% (4.6%) | 7.8% |
+| Evaluation 2013 to 2026-06 (one run) | 65 | **+$46,140** | $710 | **4.4** | 86% | +$32,393 | $16,213 (100th pct) | $42,738 | 18.4% | 18.8% | 5.0% (5.7%) | 13.7% |
+| Stress cost (2 c/share) | | $40,787 / $45,793 | | | | | | | | | | |
+
+All five development criteria and all evaluation criteria pass. Held back: 2026-07 onward.
+
+Trade-level facts (both stages): median hold 9 sessions, 90th percentile 19 to 20, maximum 40; no
+forced closes. Worst trades are exactly the declared failure mode: 2008-09-05 → 10-31 (−$11,099),
+2002-06 (−$6,385), 2001 (twice), 2020-02-26 → 04-07 (−$6,136). Losing years: 2001, 2002, 2008,
+2012 (small), 2020. Worst mark-to-market drawdown $19,048 (Oct 2007 to Oct 2008) in development and
+$14,434 (May 2019 to Mar 2020) in evaluation. Mean net per day held $43 (dev) and $74 (eval).
+
+Post-hoc sensitivity (reported only, not used to choose anything; `posthoc_meanrev_sensitivity/grid.csv`):
+all 18 cells in lookback {15, 20, 25} × k {1.5, 2.0, 2.5} are net positive in both stages; in
+evaluation every cell has t ≥ 2.2 and beats its random control's 95th percentile; the registered
+cell (20, 2.0) is third of nine in development, so it was not the best in-sample choice.
+
+What this does and does not establish:
+- It establishes that, net of retail auction costs, buying a 2-SD 20-day dip in SPY and selling the
+  recovery to the mean beat random timing with the same exposure and beat intermittent beta, in
+  both an 18-year development window and a 13.5-year window the project had not examined.
+- It does **not** establish an edge over simply holding SPY: at ~20% exposure the rule compounds
+  at 3.5 to 5% against 8 to 14% for buy-and-hold. It is a timing overlay that earns ~$500 to $700
+  per $50k entry, not a replacement for equity exposure. Its correct comparison is "cash plus this"
+  versus "cash", or as a sleeve inside a portfolio.
+- The idea has been public since about 2008, so the evaluation window is unexamined by this project
+  but not by the world; the fact that it kept working through 2013 to 2026 is the informative part.
+- The tail is sampled, not bounded: a longer bear market than 2008 would produce a longer hold and a
+  larger loss than −$11k on $50k. There is no stop in the registered rule, by design, and adding one
+  now would be tuning.
+- Execution: the model assumes MOO fills at the official open. In SPY that is a reasonable
+  assumption for $50k; it is still an assumption until measured.
+
+Next step for this arm, in order: (1) 60-session shadow log on the paper account comparing IBKR's
+MOO/MOC prints with Yahoo's open/close (no strategy orders needed; a 1-share MOO order would do,
+with your authorization); (2) if fills match, a paper run of the rule itself at $50k; (3) only then a
+discussion of sizing. No change to the rule in the meantime.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.
