@@ -1,0 +1,20 @@
+{
+  "stage": "dev",
+  "data": "results/edge-search/data/GCF_1d_946684800:1796113607_20261201T082647Z.csv",
+  "data_sha256": "487d3bae0f7e5b31eb03abd3aace78080898b4804e36eb65a27a8a668beb77a4",
+  "commit": "55f69dad03e0afb5279e33aedc98f936003a6733",
+  "command": "scripts/edge_search_daily.py --data results/edge-search/data/GCF_1d_946684800:1796113607_20261201T082647Z.csv --stage dev",
+  "generated_utc": "20261201T082829Z",
+  "costs": {
+    "base": {
+      "fee": 0.96,
+      "ticks": 1.0
+    },
+    "stress": {
+      "fee": 1.2,
+      "ticks": 3.0
+    }
+  },
+  "lookback": 252,
+  "roll_gap_pct": 0.75
+}
