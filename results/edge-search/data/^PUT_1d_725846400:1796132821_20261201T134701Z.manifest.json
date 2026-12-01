@@ -1,0 +1,14 @@
+{
+  "symbol": "^PUT",
+  "interval": "1d",
+  "range": "725846400:1796132821",
+  "retrieved_utc": "20261201T134701Z",
+  "rows": 7623,
+  "first": "1996-08-02T13:30:00Z",
+  "last": "2026-11-30T14:30:00Z",
+  "exchange_tz": "America/New_York",
+  "data_granularity": "1d",
+  "raw_sha256": "1f5e23b06f538c478c29bda33bb40f6d0850094e18833e33243681cd2143a9d9",
+  "csv_sha256": "53553c8e74446ef3ab103f7c42ccad72c0a9b77e79909f1bb2b946aab520e70e",
+  "source": "Yahoo Finance v8 chart endpoint; vendor front-month stitch; personal research use"
+}

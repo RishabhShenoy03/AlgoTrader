@@ -1,0 +1,14 @@
+{
+  "symbol": "^VIX",
+  "interval": "1d",
+  "range": "725846400:1796132821",
+  "retrieved_utc": "20261201T134705Z",
+  "rows": 8540,
+  "first": "1993-01-04T08:00:00Z",
+  "last": "2026-12-01T08:00:00Z",
+  "exchange_tz": "America/Chicago",
+  "data_granularity": "1d",
+  "raw_sha256": "a4035d91a68abaa7679cc2bf1df53d7162f77da39e2600eedb57a57d3966e823",
+  "csv_sha256": "4dd86587b7278cd3f00959b16e10abc7eca71f7f8c71fbea4560ada0134252bc",
+  "source": "Yahoo Finance v8 chart endpoint; vendor front-month stitch; personal research use"
+}
