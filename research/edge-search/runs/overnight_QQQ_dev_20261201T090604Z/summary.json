@@ -1,0 +1,130 @@
+{
+  "label": "QQQ",
+  "stage": "dev",
+  "shares": 100,
+  "base": {
+    "cost_per_side_usd": 1.5,
+    "overnight_usd": {
+      "n": 4025,
+      "sum": -1123.16,
+      "mean": -0.279,
+      "sd": 53.683,
+      "t": -0.33,
+      "max_dd": 5951.22,
+      "win_rate": 0.502,
+      "sum_without_top5": -3419.1
+    },
+    "overnight_bps": {
+      "n": 4025,
+      "sum": -8628.74,
+      "mean": -2.1438,
+      "sd": 92.494,
+      "t": -1.47,
+      "max_dd": 15365.04,
+      "win_rate": 0.502,
+      "sum_without_top5": -11682.41
+    },
+    "intraday_usd": {
+      "n": 4025,
+      "sum": -20978.34,
+      "mean": -5.212,
+      "sd": 95.583,
+      "t": -3.46,
+      "max_dd": 21329.34,
+      "win_rate": 0.498,
+      "sum_without_top5": -25236.78
+    },
+    "intraday_bps": {
+      "n": 4025,
+      "sum": -34230.92,
+      "mean": -8.5046,
+      "sd": 162.836,
+      "t": -3.31,
+      "max_dd": 34618.75,
+      "win_rate": 0.498,
+      "sum_without_top5": -40304.91
+    },
+    "buy_and_hold_close_to_close_usd": {
+      "n": 4025,
+      "sum": 2048.5,
+      "mean": 0.5089,
+      "sd": 107.939,
+      "t": 0.3,
+      "max_dd": 9769.0,
+      "win_rate": 0.53,
+      "sum_without_top5": -2254.62
+    },
+    "by_year_overnight_net_usd": {
+      "2000": 2600.23,
+      "2001": -968.39,
+      "2002": -1091.0,
+      "2003": -26.0,
+      "2004": -246.0,
+      "2005": -163.0,
+      "2006": -501.0,
+      "2007": 127.0,
+      "2008": -1360.0,
+      "2009": -264.0,
+      "2010": -21.0,
+      "2011": -668.0,
+      "2012": -51.0,
+      "2013": 529.0,
+      "2014": 597.0,
+      "2015": 383.0
+    }
+  },
+  "stress": {
+    "cost_per_side_usd": 3.0,
+    "overnight_usd": {
+      "n": 4025,
+      "sum": -13198.16,
+      "mean": -3.279,
+      "sd": 53.683,
+      "t": -3.88,
+      "max_dd": 16266.02,
+      "win_rate": 0.454,
+      "sum_without_top5": -15479.1
+    },
+    "overnight_bps": {
+      "n": 4025,
+      "sum": -34596.81,
+      "mean": -8.5955,
+      "sd": 92.644,
+      "t": -5.89,
+      "max_dd": 38270.24,
+      "win_rate": 0.454,
+      "sum_without_top5": -37623.32
+    },
+    "intraday_usd": {
+      "n": 4025,
+      "sum": -33053.34,
+      "mean": -8.212,
+      "sd": 95.583,
+      "t": -5.45,
+      "max_dd": 33209.34,
+      "win_rate": 0.472,
+      "sum_without_top5": -37296.78
+    },
+    "intraday_bps": {
+      "n": 4025,
+      "sum": -60192.02,
+      "mean": -14.9545,
+      "sd": 162.797,
+      "t": -5.83,
+      "max_dd": 60404.47,
+      "win_rate": 0.472,
+      "sum_without_top5": -66238.27
+    },
+    "buy_and_hold_close_to_close_usd": {
+      "n": 4025,
+      "sum": 2048.5,
+      "mean": 0.5089,
+      "sd": 107.939,
+      "t": 0.3,
+      "max_dd": 9769.0,
+      "win_rate": 0.53,
+      "sum_without_top5": -2254.62
+    },
+    "by_year_overnight_net_usd": null
+  }
+}

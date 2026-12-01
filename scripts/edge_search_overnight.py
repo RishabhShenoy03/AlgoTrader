@@ -59,8 +59,11 @@ def main() -> int:
     ap.add_argument("--label", required=True)
     ap.add_argument("--stage", choices=STAGES, required=True)
     ap.add_argument("--exclude-years", default="", help="comma list of years with unreliable opens")
+    ap.add_argument("--notional", type=float, default=0.0,
+                    help="if > 0, shares = floor(notional / previous close) each session (experiment 5); else fixed 100")
     ap.add_argument("--out", default="research/edge-search/runs")
     args = ap.parse_args()
+    SEC_FEE = 0.0000278  # on sells, fraction of value
     data = Path(args.data)
     bars = load(data)
     lo, hi = STAGES[args.stage]
@@ -81,17 +84,28 @@ def main() -> int:
         for prev, cur in zip(bars, bars[1:]):
             if not (lo <= cur["date"] <= hi) or cur["date"].year in excl or prev["date"].year in excl:
                 continue
+            shares = SHARES
+            if args.notional > 0:
+                shares = int(args.notional // prev["c"])
+
+                def side_cost(price, sell):
+                    commission = min(max(0.005 * shares, 1.00), 0.01 * price * shares)
+                    return commission + cost["slip_per_share"] * shares + (SEC_FEE * price * shares if sell else 0.0)
+                cost_on = side_cost(prev["c"], False) + side_cost(cur["o"], True)
+                cost_day = side_cost(cur["o"], False) + side_cost(cur["c"], True)
+            else:
+                cost_on = cost_day = 2 * per_side
             # overnight: buy prev close, sell today's open
-            gross_on = (cur["o"] - prev["c"]) * SHARES
-            net_on = gross_on - 2 * per_side
+            gross_on = (cur["o"] - prev["c"]) * shares
+            net_on = gross_on - cost_on
             on_usd.append(net_on)
-            on_bps.append(net_on / (prev["c"] * SHARES) * 1e4)
+            on_bps.append(net_on / (prev["c"] * shares) * 1e4)
             # intraday: buy today's open, sell today's close
-            gross_day = (cur["c"] - cur["o"]) * SHARES
-            net_day = gross_day - 2 * per_side
+            gross_day = (cur["c"] - cur["o"]) * shares
+            net_day = gross_day - cost_day
             day_usd.append(net_day)
-            day_bps.append(net_day / (cur["o"] * SHARES) * 1e4)
-            bh_usd.append((cur["c"] - prev["c"]) * SHARES)
+            day_bps.append(net_day / (cur["o"] * shares) * 1e4)
+            bh_usd.append((cur["c"] - prev["c"]) * shares)
             if cname == "base":
                 trades_base.append({"date": cur["date"], "prev_close": prev["c"], "open": cur["o"], "close": cur["c"],
                                     "overnight_gross": round(gross_on, 2), "overnight_net": round(net_on, 2),

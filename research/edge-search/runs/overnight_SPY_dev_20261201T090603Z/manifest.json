@@ -1,0 +1,22 @@
+{
+  "data": "results/edge-search/data/SPY_1d_725846400:1796115878_20261201T090438Z.csv",
+  "data_sha256": "2686c74dd873bcc7e9d9a511ed3aca0ec143495c34643e3d8041a9d06eaeacc8",
+  "commit": "fb38a2455809580b1d525cdb5a195e3ca4b2a96a",
+  "command": "scripts/edge_search_overnight.py --data results/edge-search/data/SPY_1d_725846400:1796115878_20261201T090438Z.csv --label SPY --stage dev",
+  "generated_utc": "20261201T090603Z",
+  "costs": {
+    "base": {
+      "fee": 1.0,
+      "slip_per_share": 0.005
+    },
+    "stress": {
+      "fee": 1.0,
+      "slip_per_share": 0.02
+    }
+  },
+  "stage_dates": [
+    "2000-01-03",
+    "2015-12-31"
+  ],
+  "excluded_years": []
+}

@@ -1,0 +1,29 @@
+{
+  "stage": "dev3",
+  "resolution_min": 15,
+  "data": "results/edge-search/bars15/GC_15m_bars.csv",
+  "data_sha256": "33bcc8cd80cdb5465220c9f4b3c59323cf0447510c226ba8e54c050d6238c6aa",
+  "commit": "fb38a2455809580b1d525cdb5a195e3ca4b2a96a",
+  "command": "scripts/edge_search.py --data results/edge-search/bars15/GC_15m_bars.csv --stage dev3 --resolution 15 --arms B1 --exclude-dates @research/edge-search/calendars/GLBX_degraded_dates.txt",
+  "generated_utc": "20261201T090611Z",
+  "arms": [
+    "B1"
+  ],
+  "costs": {
+    "base": {
+      "fee": 0.96,
+      "ticks": 1.0
+    },
+    "stress": {
+      "fee": 1.2,
+      "ticks": 3.0
+    }
+  },
+  "stage_dates": [
+    "2010-07-01",
+    "2019-12-31"
+  ],
+  "jump_pct": 0.5,
+  "seeds": 500,
+  "excluded_dates": 36
+}
