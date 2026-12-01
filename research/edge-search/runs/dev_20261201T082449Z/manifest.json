@@ -1,0 +1,31 @@
+{
+  "stage": "dev",
+  "data": "results/edge-search/data/GCF_1h_730d_20261201T081934Z.csv",
+  "data_sha256": "a0a76c10744d2c762ef5eb9c2833628eae9d658fa343e02c1d47617634506941",
+  "commit": "0bd269214a1832143e91176797c40ed2667466b2",
+  "command": "scripts/edge_search.py --data results/edge-search/data/GCF_1h_730d_20261201T081934Z.csv --stage dev",
+  "generated_utc": "20261201T082449Z",
+  "arms": [
+    "W1",
+    "W2",
+    "M1",
+    "M2",
+    "C1"
+  ],
+  "costs": {
+    "base": {
+      "fee": 0.96,
+      "ticks": 1.0
+    },
+    "stress": {
+      "fee": 1.2,
+      "ticks": 3.0
+    }
+  },
+  "stage_dates": [
+    "2024-07-15",
+    "2025-09-30"
+  ],
+  "jump_pct": 0.5,
+  "seeds": 500
+}
