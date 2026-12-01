@@ -592,15 +592,32 @@ void ExecutionEngine::on_fill(const Fill &fill, std::int64_t now_s) {
     auto known = by_exec_id_.find(fill.execution_id);
     if (known != by_exec_id_.end())
         return; // duplicate execution report; already applied
-    std::string key;
-    for (const auto &[k, o] : orders_)
-        if (static_cast<long>(o.order.id) == static_cast<long>(fill.order_id))
-            key = k;
+    const auto key = key_for_fill(fill);
     if (key.empty()) {
         fail_closed("execution " + fill.execution_id + " does not match a journaled order");
         return;
     }
-    auto &o = require(key);
+    book_fill(require(key), fill, now_s);
+}
+
+std::string ExecutionEngine::key_for_fill(const Fill &fill) const {
+    // 1. The durable key the broker echoes (IBKR orderRef). Survives a gateway restart,
+    //    which rotates broker order ids, so it is the only identifier safe across one.
+    if (!fill.client_key.empty() && orders_.contains(fill.client_key))
+        return fill.client_key;
+    // 2. The broker order id journaled at submission (exec_submitted). Stable within the
+    //    broker session that issued it.
+    for (const auto &[k, o] : orders_)
+        if (o.broker_order_id >= 0 && static_cast<long>(fill.order_id) == o.broker_order_id)
+            return k;
+    // 3. The in-session local id the live callback path already maps.
+    for (const auto &[k, o] : orders_)
+        if (static_cast<long>(o.order.id) == static_cast<long>(fill.order_id))
+            return k;
+    return {};
+}
+
+void ExecutionEngine::book_fill(ExecOrder &o, const Fill &fill, std::int64_t now_s) {
     if (fill.quantity <= 0 || o.filled + fill.quantity > o.order.quantity + 1e-9) {
         fail_closed("execution quantity exceeds order for " + o.client_key);
         return;
@@ -627,7 +644,31 @@ void ExecutionEngine::on_fill(const Fill &fill, std::int64_t now_s) {
     // A commission that arrived before this execution is attributed now, to the fill's day.
     if (auto pending = pending_commission_.find(fill.execution_id); pending != pending_commission_.end()) {
         daily_fees_[day] += pending->second;
+        o.commission += pending->second; // the order's own fee total must reflect it too
         pending_commission_.erase(pending);
+    }
+}
+
+void ExecutionEngine::book_recovered_executions(const BrokerSnapshot &snapshot, std::int64_t now_s) {
+    // Booked before open orders are adopted and positions compared: otherwise a fill that
+    // happened while this process was down is invisible - the order simply vanishes from
+    // the broker's open orders and the position mismatch halts with no way to explain it.
+    for (const auto &fill : snapshot.executions) {
+        if (by_exec_id_.contains(fill.execution_id))
+            continue; // already booked live, or reported twice by the broker
+        auto key = key_for_fill(fill);
+        if (key.empty()) {
+            fail_closed("broker execution " + fill.execution_id + " (order " +
+                        std::to_string(fill.order_id) + ") belongs to no journaled order");
+            throw std::runtime_error("unattributable execution " + fill.execution_id +
+                                     "; reconcile manually before trading");
+        }
+        auto &o = require(key);
+        if (fill.ticker != 0 && fill.ticker != o.order.ticker) {
+            fail_closed("execution " + fill.execution_id + " is for a contract this order did not trade");
+            throw std::runtime_error("execution contract mismatch for " + o.client_key);
+        }
+        book_fill(o, fill, now_s);
     }
 }
 
@@ -643,9 +684,13 @@ void ExecutionEngine::on_commission(const Commission &commission) {
     if (owner != by_exec_id_.end()) {
         auto &o = require(owner->second);
         o.commission = 0;
-        for (const auto &[id, amount] : commissions_)
-            if (by_exec_id_.at(id) == o.client_key)
+        for (const auto &[id, amount] : commissions_) {
+            // A commission can name an execution that has not been booked yet (it arrived
+            // first). That one is pending, not attributable: skip it rather than throw.
+            const auto exec = by_exec_id_.find(id);
+            if (exec != by_exec_id_.end() && exec->second == o.client_key)
                 o.commission += amount;
+        }
     }
     journal_.append({0, std::to_string(stamp), "exec_commission",
                      clean(commission.execution_id) + "|" + std::to_string(commission.amount)});
@@ -659,8 +704,21 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
                                  account_ + "'");
     if (!std::isfinite(snapshot.cash))
         throw std::runtime_error("broker snapshot has no usable cash figure");
+    if (!snapshot.executions_complete) {
+        fail_closed("broker snapshot carried no complete execution history");
+        throw std::runtime_error(
+            "reconciliation requires a complete execution history: an empty list is not evidence "
+            "that nothing filled");
+    }
     cash_ = snapshot.cash;
     cash_known_ = true;
+
+    // Book the broker's executions before anything is inferred from open orders or
+    // positions. A fill that happened while this process was down is otherwise invisible.
+    const std::string prior_halt = halt_reason_;
+    book_recovered_executions(snapshot, now_s);
+    if (halted_ && halt_reason_ != prior_halt)
+        throw std::runtime_error("recovered execution could not be booked: " + halt_reason_);
 
     // Every open order the broker reports must be one we journaled.
     for (const auto &open : snapshot.open_orders) {

@@ -130,6 +130,7 @@ BrokerSnapshot snapshot(const std::string &account) {
     BrokerSnapshot s;
     s.account = account;
     s.currency = "USD";
+    s.executions_complete = true; // a snapshot without an execution history is not usable
     s.complete = true;
     return s;
 }
@@ -1959,6 +1960,191 @@ void test_alert_evidence_file() {
     check(last.find("halt='a/b/c'") != std::string::npos, "free text cannot smuggle a separator: " + last);
 }
 
+// ---------------------------------------------------------------- execution recovery
+//
+// A fill that lands while the process is down is invisible without asking the broker for
+// its executions: the order is gone from open orders, so no adoption happens, and a
+// position mismatch alone cannot say which order filled, at what price, or in what size.
+
+Fill recovered_fill(const std::string &exec_id, const std::string &key, OrderId broker_id,
+                    double qty, double price, Side side = Side::Buy, std::uint64_t ticker = 1) {
+    Fill f;
+    f.execution_id = exec_id;
+    f.client_key = key;
+    f.order_id = broker_id;
+    f.ticker = ticker;
+    f.side = side;
+    f.quantity = qty;
+    f.price = price;
+    f.executed_at = "2026-12-01T14:30:00Z";
+    return f;
+}
+
+// Leaves a journal with one acknowledged, working order and no fill.
+void leave_working_order(const TempDir &dir, double qty = 1) {
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    engine.reconcile(snapshot("DU111"), kMonEvening);
+    broker.on_submit = [&](const Order &o) { broker.ack(o); };
+    engine.submit(buy(qty, 4000), 4000, true, kMonEvening + 1);
+}
+
+std::size_t count_records(const TempDir &dir, const std::string &type) {
+    std::ifstream in(dir.journal());
+    std::string line;
+    std::size_t n = 0;
+    while (std::getline(in, line))
+        if (line.find("\"" + type + "\"") != std::string::npos)
+            ++n;
+    return n;
+}
+
+void test_recovered_fill_after_outage() {
+    TempDir dir;
+    leave_working_order(dir);
+
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open(); // the working order is quarantined: the process cannot know it filled
+    check(!engine.healthy(), "an unreconciled working order blocks the session");
+
+    BrokerSnapshot s = snapshot("DU111");
+    s.positions[1] = 1.0;
+    s.executions.push_back(recovered_fill("exec-r1", "paper-1", 77, 1, 4000));
+    engine.reconcile(s, kMonEvening + 60);
+
+    const auto o = *engine.find("paper-1");
+    check(o.status == ExecStatus::Filled, "a recovered execution resolves the order");
+    check(std::abs(o.filled - 1) < 1e-9, "recovered quantity is booked");
+    check(std::abs(o.avg_price - 4000) < 1e-9, "recovered price is booked");
+    check(std::abs(engine.position(1) - 1.0) < 1e-9, "book position matches the broker");
+    check(engine.healthy(), "journal, executions and position agree");
+}
+
+void test_recovered_execution_is_idempotent() {
+    TempDir dir;
+    leave_working_order(dir);
+
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    s.positions[1] = 1.0;
+    s.executions.push_back(recovered_fill("exec-r1", "paper-1", 77, 1, 4000));
+    s.executions.push_back(recovered_fill("exec-r1", "paper-1", 77, 1, 4000)); // broker repeats it
+    engine.reconcile(s, kMonEvening + 60);
+    check(std::abs(engine.find("paper-1")->filled - 1) < 1e-9, "a repeated execution id books once");
+    check(count_records(dir, "exec_fill") == 1, "exactly one exec_fill record");
+
+    // A later reconnect re-requests the same history; nothing is double counted.
+    engine.reconcile(s, kMonEvening + 120);
+    check(std::abs(engine.find("paper-1")->filled - 1) < 1e-9, "re-request of the same history is a no-op");
+    check(count_records(dir, "exec_fill") == 1, "still exactly one exec_fill record");
+    check(engine.healthy(), "engine healthy after a repeated history");
+}
+
+void test_recovered_execution_for_unknown_order() {
+    TempDir dir;
+    leave_working_order(dir);
+
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    s.positions[1] = 1.0;
+    s.executions.push_back(recovered_fill("exec-ghost", "somebody-else", 91, 1, 4000));
+    bool threw = false;
+    try {
+        engine.reconcile(s, kMonEvening + 60);
+    } catch (const std::exception &) { threw = true; }
+    check(threw, "an execution belonging to no journaled order halts reconciliation");
+    check(engine.halted(), "halted rather than trading on an unexplained execution");
+    check(engine.halt_reason().find("exec-ghost") != std::string::npos,
+          "halt reason names the execution (" + engine.halt_reason() + ")");
+}
+
+void test_recovered_partial_fill_stays_quarantined() {
+    TempDir dir;
+    leave_working_order(dir, 3);
+
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    s.positions[1] = 1.0;                   // filled 1 of 3 while down
+    s.executions.push_back(recovered_fill("exec-p1", "paper-1", 77, 1, 4000));
+    engine.reconcile(s, kMonEvening + 60);
+
+    const auto o = *engine.find("paper-1");
+    check(std::abs(o.filled - 1) < 1e-9, "the partial fill is booked");
+    check(o.status == ExecStatus::Quarantined,
+          "an order partly filled and no longer working cannot be completed automatically");
+    check(!engine.healthy(), "quarantine blocks the session until a human resolves it");
+}
+
+void test_recovered_fill_larger_than_order_halts() {
+    TempDir dir;
+    leave_working_order(dir, 1);
+
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    s.positions[1] = 2.0;
+    s.executions.push_back(recovered_fill("exec-big", "paper-1", 77, 2, 4000));
+    bool threw = false;
+    try {
+        engine.reconcile(s, kMonEvening + 60);
+    } catch (const std::exception &) { threw = true; }
+    check(threw, "an execution larger than the order cannot be booked");
+    check(engine.halted(), "halted instead of inventing an order size");
+}
+
+void test_missing_execution_history_halts() {
+    TempDir dir;
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    BrokerSnapshot s = snapshot("DU111");
+    s.executions_complete = false; // adapter never saw execDetailsEnd
+    bool threw = false;
+    try {
+        engine.reconcile(s, kMonEvening);
+    } catch (const std::exception &) { threw = true; }
+    check(threw, "a snapshot with no completed execution history is refused");
+    check(engine.halted(), "halted: an empty list is not evidence that nothing filled");
+}
+
+void test_late_commission_for_recovered_fill() {
+    TempDir dir;
+    leave_working_order(dir);
+
+    FakeBroker broker;
+    EventJournal journal(dir.journal());
+    ExecutionEngine engine(broker, journal, limits_for("DU111"), "DU111");
+    engine.open();
+    // The commission can be reported before the execution it belongs to is booked: it must
+    // stay pending (and must not throw) rather than being guessed onto another order.
+    broker.cb.on_commission({"exec-r1", 4.25, "USD"});
+    BrokerSnapshot s = snapshot("DU111");
+    s.positions[1] = 1.0;
+    s.executions.push_back(recovered_fill("exec-r1", "paper-1", 77, 1, 4000));
+    engine.reconcile(s, kMonEvening + 60);
+    check(std::abs(engine.find("paper-1")->commission - 4.25) < 1e-9,
+          "late commission is attributed to the recovered execution");
+    broker.cb.on_commission({"exec-r1", 3.00, "USD"}); // broker correction, not a second charge
+    check(std::abs(engine.find("paper-1")->commission - 3.00) < 1e-9,
+          "a corrected commission replaces rather than adds");
+}
+
 int main() {
     run("full_fill_round_trip", test_full_fill_round_trip);
     run("partial_fills", test_partial_fills);
@@ -2005,6 +2191,13 @@ int main() {
     run("account_exposure", test_external_contribues_to_account_exposure);
     run("position_cap", test_external_does_not_extend_position_cap);
     run("cash_coverage", test_cash_coverage_gate);
+    run("recovered_fill", test_recovered_fill_after_outage);
+    run("recovered_idempotent", test_recovered_execution_is_idempotent);
+    run("recovered_unknown_order", test_recovered_execution_for_unknown_order);
+    run("recovered_partial", test_recovered_partial_fill_stays_quarantined);
+    run("recovered_overfill", test_recovered_fill_larger_than_order_halts);
+    run("missing_exec_history", test_missing_execution_history_halts);
+    run("late_commission", test_late_commission_for_recovered_fill);
     run("baseline_journaled", test_baseline_is_journaled);
     run("price_sources", test_price_source_policy);
     run("external_mark_age", test_external_mark_staleness_blocks);

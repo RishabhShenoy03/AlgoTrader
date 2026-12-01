@@ -130,6 +130,20 @@ class MockTws {
                 send_frame(fd, {"1", "3", req, "67", "101.25", "1", "0"});
                 send_frame(fd, {"1", "3", req, "68", "101", "1", "0"});
             }
+            if (id == "7") { // reqExecutions: [7, version, reqId, clientId, acct, ...]
+                ++exec_requests;
+                const auto req = fields.at(2);
+                if (send_execution) {
+                    // Server version 178 carries no message-version field here, so the
+                    // frame starts at reqId (see EDecoder::processExecutionDetailsMsg).
+                    send_frame(fd, {"11", req, "1", "265598", "AAPL", "STK", "", "0", "",
+                        "", "SMART", "USD", "AAPL", "NMS", "0001.01", "20261201 14:30:00", account_,
+                        "ISLAND", "BOT", "1", "100.25", "55501", "17", "0", "1", "100.25",
+                        "smoke-key-1", "", "0", "1", "0", "0"});
+                    send_frame(fd, {"59", "1", "0001.01", "1.25", currency_, "0", "0", "0"});
+                }
+                send_frame(fd, {"55", "1", req});
+            }
             if (id == "61")
                 send_frame(fd, {"62", "1"}); // positionEnd
             if (id == "16")
@@ -145,6 +159,8 @@ class MockTws {
   public:
     std::atomic<int> last_history_rth{-1};
     std::atomic<int> place_orders{0};
+    bool send_execution{}; // answer reqExecutions with one fill (recovery path)
+    std::atomic<int> exec_requests{0};
     int port{};
     MockTws(std::string account = "DU_TEST", std::string currency = "USD", bool complete = true, int history_error = 0)
         : account_(std::move(account)), currency_(std::move(currency)), complete_(complete), history_error_(history_error) {
@@ -252,6 +268,7 @@ int main() {
             snap.account = "DU_TEST";
             snap.currency = "USD";
             snap.cash = 12345.50;
+            snap.executions_complete = true;
             snap.complete = true;
             engine.reconcile(snap, now);
 
@@ -277,6 +294,43 @@ int main() {
             require(server.place_orders.load() == 0, "pricing must never send an order");
             broker.disconnect();
             std::filesystem::remove(journal_path);
+        }
+        {
+            // Recovery: a fill that happened while the process was down. The snapshot must
+            // carry the broker's execution history, keyed by the durable orderRef, or the
+            // engine has no way to book it.
+            MockTws server;
+            server.send_execution = true;
+            auto config = paper_smoke_config("127.0.0.1", server.port, 17, "DU_TEST", true, "USD", 2);
+            IbkrBroker broker(config);
+            Instrument i;
+            i.ticker = 1;
+            i.symbol = "AAPL";
+            i.con_id = 265598;
+            broker.add_instrument(i);
+            BrokerSnapshot got;
+            std::vector<Commission> commissions;
+            BrokerCallbacks cb;
+            cb.on_snapshot = [&](const auto &s) { got = s; };
+            cb.on_commission = [&](const auto &c) { commissions.push_back(c); };
+            broker.set_callbacks(cb);
+            broker.connect();
+            broker.request_snapshot();
+            require(got.complete && got.executions_complete,
+                    "a snapshot is only usable with a completed execution history");
+            require(server.exec_requests.load() > 0, "reqExecutions reached the gateway");
+            require(got.executions.size() == 1, "the broker execution is carried in the snapshot");
+            const auto &f = got.executions.front();
+            require(f.execution_id == "0001.01" && f.client_key == "smoke-key-1",
+                    "execution id and durable orderRef are decoded");
+            require(f.order_id == 1 && f.ticker == 1 && std::abs(f.quantity - 1) < 1e-9 &&
+                        std::abs(f.price - 100.25) < 1e-9 && f.side == Side::Buy,
+                    "execution quantity, price, side and contract are decoded");
+            require(commissions.size() == 1 && commissions.front().execution_id == "0001.01" &&
+                        std::abs(commissions.front().amount - 1.25) < 1e-9,
+                    "the commission that travels with the execution is reported");
+            require(server.place_orders.load() == 0, "requesting executions must not place an order");
+            broker.disconnect();
         }
         for (int permission_error : {0, 1, 2}) {
             MockTws server("DU_TEST", "USD", true, permission_error);

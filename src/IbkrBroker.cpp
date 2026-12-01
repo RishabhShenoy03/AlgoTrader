@@ -57,6 +57,8 @@ struct IbkrBroker::Impl : DefaultEWrapper {
     BrokerSnapshot snapshot;
     int next_order{-1}, next_request{100};
     bool verified_account{}, position_end{}, account_end{}, order_end{}, cash_seen{}, synchronized{};
+    int executions_request{-1};
+    bool executions_end{};
     std::string fatal;
     std::chrono::steady_clock::time_point last_data = std::chrono::steady_clock::now();
     explicit Impl(IbkrConfig c) : config(std::move(c)) {}
@@ -71,10 +73,11 @@ struct IbkrBroker::Impl : DefaultEWrapper {
         throw std::runtime_error("broker returned unknown contract " + std::to_string(con_id));
     }
     void completed() {
-        if (synchronized || !position_end || !account_end || !order_end || !cash_seen || !fatal.empty() ||
-            verified_contracts.size() != instruments.size())
+        if (synchronized || !position_end || !account_end || !order_end || !cash_seen ||
+            !executions_end || !fatal.empty() || verified_contracts.size() != instruments.size())
             return;
         snapshot.complete = true;
+        snapshot.executions_complete = true;
         synchronized = true;
         if (callbacks.on_snapshot)
             callbacks.on_snapshot(snapshot);
@@ -343,18 +346,43 @@ struct IbkrBroker::Impl : DefaultEWrapper {
             callbacks.on_order(
                 {orders.at(id).id, state, q, DecimalFunctions::decimalToDouble(remaining), why});
     }
-    void execDetails(int, const Contract &contract, const Execution &e) override {
+    void execDetails(int req, const Contract &contract, const Execution &e) override {
         if (e.acctNumber != config.paper_account)
             return;
+        const double qty = DecimalFunctions::decimalToDouble(e.shares);
+        const auto side = e.side == "BOT" ? Side::Buy : Side::Sell;
+        if (req == executions_request) {
+            // Recovery request. Keep the broker's own order id AND the durable orderRef the
+            // journal wrote before submission: order ids rotate when the gateway restarts,
+            // the ref does not.
+            std::uint64_t t = 0;
+            try {
+                t = ticker(contract.conId);
+            } catch (const std::exception &) {
+                fail("execution for a contract outside the instrument catalogue (con_id " +
+                     std::to_string(contract.conId) + "); add it and reconcile again");
+                return;
+            }
+            snapshot.executions.push_back({e.execId, static_cast<OrderId>(e.orderId), t, side, qty,
+                                           e.price, e.time, e.orderRef});
+            return;
+        }
         if (!orders.contains(e.orderId)) {
             fail("unrecognized execution: external activity or recovery required");
             return;
         }
         const auto &o = orders.at(e.orderId);
         if (callbacks.on_fill)
-            callbacks.on_fill({e.execId, o.id, ticker(contract.conId),
-                               e.side == "BOT" ? Side::Buy : Side::Sell,
-                               DecimalFunctions::decimalToDouble(e.shares), e.price, e.time});
+            callbacks.on_fill({e.execId, o.id, ticker(contract.conId), side, qty, e.price, e.time,
+                               o.client_key});
+    }
+    void execDetailsEnd(int req) override {
+        // Without this end marker an empty execution list would be indistinguishable from
+        // "nothing filled", so the snapshot is not usable until it arrives.
+        if (req != executions_request)
+            return;
+        executions_end = true;
+        completed();
     }
     void commissionAndFeesReport(const CommissionAndFeesReport &c) override {
         if (callbacks.on_commission)
@@ -449,12 +477,23 @@ void IbkrBroker::request_snapshot() {
         throw std::runtime_error("IBKR not connected");
     p.synchronized = false;
     p.position_end = p.account_end = p.order_end = p.cash_seen = false;
+    p.executions_end = false;
     p.snapshot = {};
     p.snapshot.account = p.config.paper_account;
     p.snapshot.currency = p.config.currency;
     p.client.reqPositions();
     p.client.reqAllOpenOrders();
     p.client.reqAccountSummary(1, "All", "TotalCashValue");
+    // Executions since the gateway's midnight, filtered to this client and account. This is
+    // the only way a fill that happened while the process was down becomes visible.
+    {
+        const int req = p.next_request++;
+        p.executions_request = req;
+        ExecutionFilter filter;
+        filter.m_clientId = p.config.client_id;
+        filter.m_acctCode = p.config.paper_account;
+        p.client.reqExecutions(req, filter);
+    }
     for (const auto &[id, i] : p.instruments) {
         int req = p.next_request++;
         p.requests[req] = id;

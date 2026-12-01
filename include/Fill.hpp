@@ -12,6 +12,11 @@ struct Fill {
     double quantity{};
     double price{};
     std::string executed_at;
+    // The durable order reference the broker carries back on an execution (IBKR orderRef),
+    // which equals our client_key. Empty for brokers that do not echo it. Recovery matches
+    // on this first: broker order ids are not stable across a gateway restart, but the key
+    // written into the journal before submission is.
+    std::string client_key;
 };
 
 // Commissions may arrive after the execution or be corrected later.

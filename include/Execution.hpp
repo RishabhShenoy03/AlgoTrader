@@ -163,9 +163,11 @@ class ExecutionEngine {
     void on_fill(const Fill &fill, std::int64_t now_s);
     void on_commission(const Commission &commission);
 
-    // Compares the journal with a complete broker snapshot. Throws and halts on an
-    // unexplained difference (external order, position that the journal cannot account
-    // for). A quarantined order that the broker still shows working is adopted back.
+    // Compares the journal with a complete broker snapshot. Executions the broker reports
+    // are booked first (a fill that happened while this process was down is otherwise
+    // unknowable), then open orders are adopted and positions compared against
+    // managed + approved external. Throws and halts on any difference it cannot explain.
+    // Requires snapshot.executions_complete: an empty execution list is not evidence.
     void reconcile(const BrokerSnapshot &snapshot, std::int64_t now_s);
 
     // Ages acknowledgements and cancellations; anything overdue is quarantined.
@@ -217,6 +219,16 @@ class ExecutionEngine {
     };
     double apply_fill(std::uint64_t ticker, Side side, double quantity, double price,
                       double multiplier);
+    // Books one execution against a journaled order. Shared by live reports and by
+    // executions recovered from the broker during reconciliation, so quantity, status,
+    // commission attribution and journaling cannot drift between the two paths.
+    void book_fill(ExecOrder &o, const Fill &fill, std::int64_t now_s);
+    // Which journaled order an execution belongs to: the durable client key the broker
+    // echoes, then the journaled broker order id, then the in-session local id.
+    std::string key_for_fill(const Fill &fill) const;
+    // Applies snapshot.executions to the book before the position comparison, so a fill
+    // that happened while the process was down is booked rather than inferred.
+    void book_recovered_executions(const BrokerSnapshot &snapshot, std::int64_t now_s);
     void attribute_commission(const std::string &exec_id, double amount);
     void roll_day(std::int64_t now_s);
     void journal_exec(const ExecOrder &o, const std::string &type, const std::string &extra = {});

@@ -244,6 +244,26 @@ status is a cross-check, never a booking: applying both would count a fill twice
   It is append-only and human-readable, not queryable, and not replicated.
 - **Snapshot gaps are not proof.** An order that silently disappears between snapshots is
   only noticed when IBKR reports a terminal status; reconciliation trusts the executions.
+- **Recovered executions are bounded by the broker's history window.** Reconciliation
+  requests the broker's executions (`reqExecutions`, filtered to this client and account)
+  and requires the `execDetailsEnd` marker before it will use the snapshot; an empty list
+  without that marker is refused, because an outage that outran the history would look
+  exactly like a quiet day. But the window itself is not ours to widen: per IBKR's TWS API
+  documentation, "only those executions occurring since midnight for that particular
+  account will be delivered", TWS can be set to show up to 7 days of trades while
+  "IB Gateway is limited to only executions from the current trading day since midnight"
+  (https://www.interactivebrokers.com/docs/tws-api/doc/order-management/execution-details).
+  This deployment runs IB Gateway, so a fill that happened **before the gateway's current
+  trading day** cannot be recovered through the API at all. Such an outage still halts:
+  the order is quarantined for manual review against TWS, positions/executions/cash will
+  not agree, and no amount of retrying will produce the missing execution. Widening the
+  window needs TWS instead of Gateway, and is a deliberate operational change, not a flag.
+- **An execution that matches no journaled order is fatal, not adopted.** It is reported by
+  `execId` and broker order id, the engine halts, and reconciliation stays refused until a
+  human resolves it - the same treatment an external order already gets. Matching uses, in
+  order, the durable `orderRef`/`client_key`, the broker order id journaled for this
+  session, then the in-session local id; broker order ids are not stable across a gateway
+  restart, which is why the ref is tried first.
 - **Commission reports may precede their execution.** They are recorded and attributed when
   the execution arrives; an orphan commission is visible in the journal, not fatal.
 - **No order amendment.** Changing an order means cancel + new key; the engine has no
@@ -257,7 +277,16 @@ orders. Covered: full fill with commission, partial fills and weighted average, 
 missing acknowledgement, submit exception with unknown outcome, restart quarantine →
 reconcile → adopt → late fill, external order, position mismatch, outstanding cap, notional
 cap, stale quote, portfolio gate, daily loss limit, kill switch, paper/live account
-isolation, and journal replay of a filled order.
+isolation, and journal replay of a filled order. Execution recovery is covered separately:
+a fill that lands while the process is down is booked from the broker's execution list, a
+repeated `execId` books once (including across a second reconcile), an execution for no
+journaled order halts, a partial fill with the order no longer working stays quarantined,
+an over-size execution is refused, a snapshot without `execDetailsEnd` is refused, and a
+commission that arrives before its execution is attributed once (and corrected, not added).
+`tests/ibkr_adapter_tests.cpp` drives the real SDK over a loopback fake TWS: it sees the
+`reqExecutions` request, decodes the execution it answers with (exec id, orderRef, price,
+side, conId) and the commission that travels with it, and asserts that a fill's snapshot is
+usable only once the end marker has arrived — all without sending a `placeOrder`.
 
 ## 6a. Preview
 

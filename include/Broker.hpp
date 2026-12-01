@@ -28,6 +28,10 @@ struct BrokerSnapshot {
     std::unordered_map<std::uint64_t, PositionMeta> position_meta;
     std::vector<OrderState> open_orders;
     std::vector<Fill> executions;
+    // True only after the adapter's execution request ended (IBKR execDetailsEnd). An
+    // execution list that is merely empty is not evidence that nothing filled: an outage
+    // that outran the broker's execution history would look exactly like a quiet day.
+    bool executions_complete{};
     bool complete{}; // True only after all snapshot end markers arrive.
 };
 struct BrokerCallbacks {
