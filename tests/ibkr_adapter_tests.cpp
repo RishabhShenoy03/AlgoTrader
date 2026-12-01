@@ -1,10 +1,14 @@
 #include "Decimal.h"
+#include "Execution.hpp"
 #include "IbkrBroker.hpp"
+#include "SmokeConfig.hpp"
 #include <arpa/inet.h>
 #include <atomic>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <ctime>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <sys/socket.h>
@@ -93,6 +97,8 @@ class MockTws {
                 fields.push_back(request.substr(begin, end - begin));
             }
             const auto id = fields.at(0);
+            if (id == "3")
+                ++place_orders; // placeOrder: the one message these tests must never see unsolicited.
             if (id == "9") { // reqContractDetails version 8, request ID.
                 const auto req = fields.at(2);
                 send_frame(fd, {"10", req, "AAPL", "STK", "", "0", "", "SMART", "USD", "AAPL",
@@ -138,6 +144,7 @@ class MockTws {
 
   public:
     std::atomic<int> last_history_rth{-1};
+    std::atomic<int> place_orders{0};
     int port{};
     MockTws(std::string account = "DU_TEST", std::string currency = "USD", bool complete = true, int history_error = 0)
         : account_(std::move(account)), currency_(std::move(currency)), complete_(complete), history_error_(history_error) {
@@ -202,6 +209,74 @@ int main() {
             try { writable.quote(1, 3); }
             catch (const std::runtime_error &) { denied = true; }
             require(denied, "diagnostic quotes must reject an order-enabled adapter before network access");
+        }
+        {
+            // The armed smoke configuration must be able to price the order it is about to
+            // send, and must not send one to find out. The regression this pins: arming
+            // clears read_only while allow_quotes stayed false, so quote() refused and
+            // every armed run failed its own price gate before reaching the broker.
+            MockTws server;
+            const auto preview = paper_smoke_config("127.0.0.1", server.port, 17, "DU_TEST", false, "USD", 2);
+            require(preview.read_only && preview.allow_quotes, "preview config must stay read-only");
+            auto config = paper_smoke_config("127.0.0.1", server.port, 17, "DU_TEST", true, "USD", 2);
+            require(!config.read_only && config.allow_quotes,
+                    "an armed smoke session must keep the write gate open and ask for quotes explicitly");
+            require(!IbkrConfig{}.allow_quotes,
+                    "allow_quotes must stay off by default; only the smoke tool lifts it");
+
+            IbkrBroker broker(config);
+            Instrument i;
+            i.ticker = 1;
+            i.symbol = "AAPL";
+            i.con_id = 265598;
+            broker.add_instrument(i);
+            broker.connect();
+            broker.request_snapshot();
+            require(broker.ready(), "armed session must synchronise a snapshot");
+            const auto quote = broker.quote(1, 3);
+            require(quote.market_data_type == 3 && quote.ask && *quote.ask == 101.25,
+                    "an armed session must obtain a delayed price for its own order");
+
+            const auto now = static_cast<std::int64_t>(std::time(nullptr));
+            const auto journal_path = (std::filesystem::temp_directory_path() /
+                                       ("smoke-config-" + std::to_string(::getpid()) + ".journal")).string();
+            ExecLimits limits;
+            limits.allowed_accounts = {"DU_TEST"};
+            limits.max_order_notional = 20000;
+            limits.max_outstanding_orders = 1;
+            limits.max_account_gross_notional = 50000;
+            EventJournal journal(journal_path);
+            ExecutionEngine engine(broker, journal, limits, "DU_TEST");
+            engine.open();
+            BrokerSnapshot snap;
+            snap.account = "DU_TEST";
+            snap.currency = "USD";
+            snap.cash = 12345.50;
+            snap.complete = true;
+            engine.reconcile(snap, now);
+
+            Order intent;
+            intent.ticker = 1;
+            intent.side = Side::Buy;
+            intent.type = OrderType::Limit;
+            intent.limit_price = 95.0;
+            intent.quantity = 1;
+            intent.multiplier = 1;
+            intent.client_key = "smoke-config-test";
+
+            const auto permitted = engine.check(intent, PriceMark{*quote.ask, PriceSource::Delayed, now}, now);
+            require(permitted.allowed && permitted.price_source == PriceSource::Delayed,
+                    "a fresh delayed quote must pass the price gate");
+            require(engine.check(intent, PriceMark{0, PriceSource::Missing, now}, now).reason ==
+                        "no usable market price",
+                    "a missing quote must still block submission");
+            require(!engine.check(intent, PriceMark{*quote.ask, PriceSource::Delayed, now - 3600}, now).allowed,
+                    "a stale delayed quote must still block submission");
+            require(!engine.check(intent, PriceMark{*quote.ask, PriceSource::Close, now}, now).allowed,
+                    "a daily close must not price a new order");
+            require(server.place_orders.load() == 0, "pricing must never send an order");
+            broker.disconnect();
+            std::filesystem::remove(journal_path);
         }
         for (int permission_error : {0, 1, 2}) {
             MockTws server("DU_TEST", "USD", true, permission_error);

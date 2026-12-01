@@ -13,6 +13,7 @@
 #include "ExternalBaseline.hpp"
 #include "Instrument.hpp"
 #include "PriceSource.hpp"
+#include "SmokeConfig.hpp"
 #include <chrono>
 #include <csignal>
 #include <filesystem>
@@ -245,7 +246,10 @@ int main(int argc, char **argv) {
         std::filesystem::create_directories(std::filesystem::path(journal_path).parent_path());
         line("journal", journal_path);
 
-        IbkrConfig config{o.host, o.port, o.client_id, o.account, !armed, o.currency, o.timeout, 30};
+        // Armed clears read_only, so the quote must be requested explicitly or the price
+        // gate below can never pass. See include/SmokeConfig.hpp.
+        IbkrConfig config = paper_smoke_config(o.host, o.port, o.client_id, o.account, armed,
+                                               o.currency, o.timeout);
         IbkrBroker broker(config);
         for (const auto &i : instruments)
             broker.add_instrument(i);
