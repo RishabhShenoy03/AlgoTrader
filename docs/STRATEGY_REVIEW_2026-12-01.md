@@ -290,7 +290,41 @@ Reading:
 - **12-month trend on gold adds something over always-long but not significantly** on 15 years, and about $1,400 of its $11,315 is estimated roll-gap artefact.
 - The hour-of-day table and the 32 exhaustive 8-hour anchors were reported, not selected from; the best single hour (15:00 ET, t = 1.98) and best anchor (03:00 ET long, t = 1.15) are what multiple comparison on 23 and 32 cells produces by chance.
 
-What this changes in the recommendation: the primary candidate (§3.2) is not dead, because 14 months at hourly resolution is a low-power test and the 15-minute version with 08:30 and fix-time anchors is the declared follow-up; but it is now **a candidate with a failed first test, not a favourite**. The honest next experiment is the same two arms on the multi-year Databento data at 15-minute resolution, with the same pre-registered criteria, and nothing else until that exists.
+What this changed at the time: the primary candidate (§3.2) became a candidate with a failed first test, with the 15-minute multi-year run as the declared follow-up. That follow-up has now been run.
+
+### 5c. Experiment 3: Databento 15-minute bars, 2010-07 to 2019-12 (development stage)
+
+Data: Databento `GLBX.MDP3` 1-minute bars for every GC/MGC/MCL expiry (batch job
+`GLBX-20261201-UH96DLF8BK`, SHA-256 in `results/databento/20261201T084152Z/manifest.json`),
+aggregated to 15-minute bars from the highest-volume contract per session (3-session hysteresis
+roll calendar), inside the `pandas_market_calendars` `CMEGlobex_GC` schedule, with Databento's 36
+degraded dates excluded. GC: 386,238 bars, 4,221 sessions, 4,166 complete. Rules and criteria were
+committed before the data arrived (`EDGE_SEARCH_PREREG_3_15MIN.md`).
+
+| Arm (2010-07-01 to 2019-12-31) | n | net | mean | t | verdict |
+| --- | ---: | ---: | ---: | ---: | --- |
+| **C2: production `crt-clock` binary, 1 GC, $2.50 + 2 bps** | 1,841 | **−$128,495** | −$69.8 | | fail; gross before slippage **−$860** (zero); 18 of 20 periods negative |
+| C2 at one tick ($2.51 + 0.25 bps) | 1,847 | −$46,892 | −$25.4 | | fail; 12 of 20 periods negative |
+| C2 at stress ($5 + 10 bps) | 1,696 | −$495,140 | −$292 | | fail |
+| C1 Python replica, 1 MGC, base | 1,926 | −$7,321 | −$3.8 | −4.47 | fail; 35th percentile of random direction (i.e. no information either way) |
+| W1 Asia long 18:00→02:00, 1 MGC | 2,398 | −$1,429 | −$0.6 | −0.52 | fail; best of all 8 h windows (98th pct of random anchors), gross ≈ +$3.7/night, cost $4.3 |
+| W2 NY short 08:30→16:45 | 2,342 | −$7,584 | −$3.2 | −1.53 | fail |
+| F1 PM-fix short 09:45→10:15 | 2,429 | −$10,356 | −$4.3 | −6.02 | fail; the long control is also −$8,688, so the window is pure cost |
+| control: clock-only long / short at 02/06/10 ET, 4 h | 7,157 | −$40,656 / −$15,454 | | | |
+| control: buy-and-hold 1 MGC over the stage | | +$2,772 | | | |
+
+July 2014 is missing from the C2 total because the production binary fails closed on one missing
+15-minute bar (session 2014-07-31, 88 of 92 bars); the other 11 months of 2014 were run
+month by month and are included. **No arm passed; per the pre-registration, nothing proceeds to
+the 2020 to 2026 evaluation period, which therefore remains unexamined.**
+
+Conclusion of the gold intraday programme: over ten years and ~1,850 trades, the production CRT
+rule has **no gross edge at all** (−$860 before costs on $4M of two-way notional per year), so the
+cost debate (2 bps versus 10 bps versus the sampler's quoted spreads) was never the question. The
+best clock window in gold earns roughly the round-trip cost of one MGC. Per the declared
+follow-up, the gold intraday track is closed; the dataset, roll calendar, schedule generator and
+harness are the durable output, and the options and FX tracks in §5 are where the next
+pre-registered experiment should go.
 
 ## 6. One concrete next action
 
