@@ -261,6 +261,37 @@ Full tables: Appendix D. The agent ran out of search budget before covering micr
 
 ---
 
+## 5b. Addendum: tests actually run in this session (branch `research/edge-search-2026-12`)
+
+After the review above, free Yahoo data was pulled (no account): `GC=F` hourly, 2024-07 to 2026-12
+(13,764 bars, full Globex session, open-stamped; verified by exact aggregation of 15-minute bars)
+and `GC=F` daily 2000-08 to 2026-12 (6,589 bars; daily open = 18:00 ET session open, daily close =
+settlement). Both are vendor front-month stitches with undocumented rolls; `MGC=F` was discarded
+because it sat on a different month for weeks before 2025-08. Rules, split, costs and failure
+criteria were committed **before** each run (`docs/research/2026-12-01/EDGE_SEARCH_PREREG*.md`);
+everything below is the development stage only, and per the pre-registration **no arm reached
+evaluation**. All P&L is per 1 MGC at base cost ($0.96/side + 1 tick + adverse rounding).
+
+| Arm (dev 2024-07-15 to 2025-09-30, 314 trade dates) | n | net $ | mean $ | t | verdict |
+| --- | ---: | ---: | ---: | ---: | --- |
+| W1 Asia long 18:00→02:00 ET | 294 | −359 | −1.2 | −0.13 | fail (gross +$915; costs $4.33/trade erase it) |
+| W2 NY short 08:00→16:00 ET | 291 | −4,066 | −14.0 | −1.11 | fail |
+| M1 intraday momentum 13:00→14:00 | 296 | −2,031 | −6.9 | −2.41 | fail (significantly negative) |
+| M2 intraday momentum 16:00→close | 292 | −742 | −2.5 | −0.97 | fail |
+| **C1 CRT at 1-hour resolution** | 295 | **−8,333** | **−28.2** | **−2.93** | fail; **0.4th percentile of its random-direction control** |
+| control: clock-only long at 02/06/10 ET, 4 h | 874 | +3,751 | +4.3 | 0.90 | |
+| control: clock-only short, same | 874 | −11,312 | −12.9 | −2.70 | |
+| control: buy-and-hold 1 MGC over the stage | | +14,675 | | | |
+| T1 12-month trend, daily, 2001-09 to 2015-12 | 172 mo | +11,315 | +65.8/mo | 1.53 | fail (t < 2; predictive t 1.12; always-long +8,364, t 1.13) |
+
+Reading:
+- **CRT is now negative on independent data with the project's own definition** (coarser 1-hour entry, labelled as such): it lost on 295 trades, its longs lost $10,235 during a market that rose $14,675 per MGC, and its direction choice was worse than a coin flip (random-direction control median −$2,049, CRT −$8,333). Post hoc, inverting the signal would have made about +$5,800, which matches the public `edge-or-myth-crt` finding and is not a candidate: it was not pre-registered and the controls show it is mostly "be long gold".
+- **None of the simple clock rules clears costs at hourly resolution in this window.** W1's gross (+$915 over 294 nights, about $3 per night) is the published Asia-drift sign but below the ~$4.3 round-trip cost, exactly as the 2026 follow-ups reported.
+- **12-month trend on gold adds something over always-long but not significantly** on 15 years, and about $1,400 of its $11,315 is estimated roll-gap artefact.
+- The hour-of-day table and the 32 exhaustive 8-hour anchors were reported, not selected from; the best single hour (15:00 ET, t = 1.98) and best anchor (03:00 ET long, t = 1.15) are what multiple comparison on 23 and 32 cells produces by chance.
+
+What this changes in the recommendation: the primary candidate (§3.2) is not dead, because 14 months at hourly resolution is a low-power test and the 15-minute version with 08:30 and fix-time anchors is the declared follow-up; but it is now **a candidate with a failed first test, not a favourite**. The honest next experiment is the same two arms on the multi-year Databento data at 15-minute resolution, with the same pre-registered criteria, and nothing else until that exists.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.
