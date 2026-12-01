@@ -1,0 +1,14 @@
+{
+  "symbol": "GC=F",
+  "interval": "1h",
+  "range": "730d",
+  "retrieved_utc": "20261201T081934Z",
+  "rows": 13764,
+  "first": "2024-07-11T04:00:00Z",
+  "last": "2026-12-01T08:09:28Z",
+  "exchange_tz": "America/New_York",
+  "data_granularity": "1h",
+  "raw_sha256": "2daa4a8ec930faf41908b36a2e68903178cb36b019567c37646f12df6dca4721",
+  "csv_sha256": "a0a76c10744d2c762ef5eb9c2833628eae9d658fa343e02c1d47617634506941",
+  "source": "Yahoo Finance v8 chart endpoint; vendor front-month stitch; personal research use"
+}
