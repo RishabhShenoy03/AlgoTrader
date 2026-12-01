@@ -326,6 +326,32 @@ follow-up, the gold intraday track is closed; the dataset, roll calendar, schedu
 harness are the durable output, and the options and FX tracks in §5 are where the next
 pre-registered experiment should go.
 
+### 5d. Experiments 4 and 5: equity-index overnight premium and the published gold intraday-momentum spec
+
+Pre-registered in `EDGE_SEARCH_PREREG_4_OVERNIGHT.md` and `..._5_OVERNIGHT_NOTIONAL.md` (the latter
+is a disclosed correction of a sizing error in the former: fixed 100 shares made the cost in bps
+swing 6× across 2000 to 2015). Development stages only; nothing passed, so the 2016 to 2026
+evaluation period is still untouched for these arms.
+
+| Arm (development) | n | gross | net | net per trade | t | verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| SPY overnight (buy MOC, sell MOO), $50k notional, 2000 to 2015 | 4,025 | ≈ +2.1 bps/night | −$4,126 | −0.20 bps | −0.19 | fail: gross drift ≈ retail round trip (2.3 bps) |
+| SPY intraday leg (control) | 4,025 | negative | −$38,045 | −1.91 bps | −1.15 | the published asymmetry is present in gross terms |
+| QQQ overnight, $50k | 4,025 | ≈ +2.0 bps | −$5,482 | −0.27 bps | −0.19 | fail |
+| GC intraday momentum, Baltussen pit-close spec, 1 MGC, 2010 to 2019 | 2,317 | +$2,578 | −$6,505 | −$2.8 | −6.2 | fail; **OLS t = 6.2**, 99th percentile of random sign: the sign is informative (~0.7 bp per 30 min) and costs are 2.5 bps |
+
+Reading: both families behave exactly as the literature says in gross terms and exactly as the
+cost-aware follow-ups say in net terms. The overnight drift (~2 bps a night) and the gold
+last-half-hour momentum (~0.7 bp) are real regularities whose size is below a retail round trip.
+Switching the overnight arm to MES does not help in the development period (one ES tick was 2.3
+bps of notional in 2010); it only becomes marginal at 2020s index levels, which is the evaluation
+period and therefore not something to tune on.
+
+**Status of the search.** Five pre-registered experiments, fifteen arms, zero passes. Every arm
+with a credible published prior reproduced the published *gross* pattern and none cleared retail
+costs. Continuing to run new arms on the same data would now be a search for a false positive; the
+batch is closed as declared.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.
