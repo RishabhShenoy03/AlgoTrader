@@ -1,0 +1,24 @@
+{
+  "data": "results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.csv",
+  "data_sha256": "2686c74dd873bcc7e9d9a511ed3aca0ec143495c34643e3d8041a9d06eaeacc8",
+  "dividends": "results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.dividends.csv",
+  "tbill": "results/edge-search/data/IRX_tbill_2col.csv",
+  "commit": "5208692498cf93770e6e61390fc7f028b906ab5b",
+  "command": "scripts/edge_search_meanrev.py --data results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.csv --dividends results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.dividends.csv --tbill results/edge-search/data/IRX_tbill_2col.csv --stage dev --lookback 25 --k 2.5 --seeds 100 --out research/edge-search/runs/posthoc_meanrev_sensitivity",
+  "generated_utc": "20261201T101216Z",
+  "stage_dates": [
+    "1995-01-03",
+    "2012-12-31"
+  ],
+  "notional": 50000.0,
+  "lookback": 25,
+  "k": 2.5,
+  "costs": {
+    "base": {
+      "slip": 0.005
+    },
+    "stress": {
+      "slip": 0.02
+    }
+  }
+}
