@@ -428,6 +428,49 @@ MOO/MOC prints with Yahoo's open/close (no strategy orders needed; a 1-share MOO
 with your authorization); (2) if fills match, a paper run of the rule itself at $50k; (3) only then a
 discussion of sizing. No change to the rule in the meantime.
 
+### 5f. Round 2: literature pass (unverified) and experiment 7, volatility-managed SPY
+
+The second literature pass (`docs/research/2026-12-01/round2_memory_only/`) was produced after the
+session's web-search quota ran out; the notes are from recall with confidence tags and are **not
+verified online**. They were used only to pick well-known, repeatedly re-examined rules. The
+candidates they surface, in order of evidence quality and feasibility here: (1) volatility-managed
+market exposure (Moreira and Muir 2017; Cederburg et al. 2020; Harvey et al. 2018); (2) a
+diversified micro-futures trend plus carry portfolio with volatility targeting (Moskowitz, Ooi,
+Pedersen 2012; Baz et al. 2015; Koijen et al. 2018), which needs ~$5 of Databento daily data for a
+10 to 23 market universe; (3) month-end institutional flow effects in Treasuries and equity index
+futures (Etula, Rinne, Suominen, Vaittinen 2020, RFS), multi-day holds where retail costs are
+irrelevant; (4) the scheduled-announcement-day premium (Savor and Wilson 2013). Everything intraday
+in gold was again judged below retail costs.
+
+**Experiment 7 (pre-registered, `EDGE_SEARCH_PREREG_7_VOLMANAGED_SPY.md`).** Weight on SPY =
+min(cap, c / previous month's realized variance), monthly, T-bill cash leg, c fixed on 1993 to 2010
+so the uncapped weight averages 1; V1 cap 1.0 (no leverage), V2 cap 1.5 (margin at T-bill + 1.5%).
+Benchmark: a static SPY/T-bill mix with the arm's development volatility, frozen.
+
+| Window | Series | CAGR | Vol | Sharpe | Max DD |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Dev 1993 to 2010 | V1 (cap 1) | 7.30% | 9.8% | **0.43** | 22.8% |
+| | equal-vol static mix (w = 0.50) | 5.98% | 9.7% | 0.30 | 31.6% |
+| | SPY buy-and-hold | 7.96% | 19.8% | 0.32 | 55.2% |
+| Eval 2011 to 2026-06 (one run) | V1 (cap 1) | 9.53% | 10.9% | **0.75** | 17.3% |
+| | equal-vol static mix (w = 0.50) | 7.97% | 8.4% | 0.77 | 17.7% |
+| | SPY buy-and-hold | 14.10% | 17.1% | 0.77 | 33.7% |
+| | V2 (cap 1.5) | 10.55% | 13.9% | 0.68 | 19.3% |
+
+Development reproduces the literature exactly (+0.13 Sharpe at equal volatility, drawdown cut by a
+third, all of it from 2008). Evaluation shows **no risk-adjusted gain at all**: Sharpe 0.75 versus
+0.77 for both the static mix and plain buy-and-hold; the 2020 spike was too fast for a monthly rule
+and 2022 was a slow grind the rule did not avoid. Both arms fail the pre-registered criteria. This
+is the Cederburg et al. finding reproduced on your own instrument: the in-sample alpha of
+volatility management does not convert into an out-of-sample Sharpe gain for a retail
+implementation.
+
+**Running tally after seven pre-registered experiments:** one arm (experiment 6) passed its own
+test and is dominated by a static allocation; everything else failed. The literature's own
+consensus magnitudes (+0.1 Sharpe for vol management, 2 bps a night for the overnight premium,
+sub-bp intraday effects in gold) are being reproduced faithfully; none of them is large enough to
+beat holding the index at equal risk once retail costs and out-of-sample decay are applied.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.
