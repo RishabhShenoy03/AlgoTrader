@@ -38,6 +38,20 @@ available window.
 Contrast arm (frozen): the same with the put whose delta is closest to −0.30 (a common
 practitioner choice; reported, not preferred unless it beats ATM by ≥ 0.1 Sharpe in both stages).
 
+## Amendment after the data probe (2026-12-01, before any strategy run)
+
+The DoltHub archive stores only three expirations per snapshot (about 2 weeks, about 4 weeks and
+about 2 months ahead) and 10 to 27 strikes around the money. The monthly-at-monthly-expiry roll is
+therefore not reconstructible from it. The construction is changed to the closest faithful form:
+a **rolling 4-week cycle**: on each roll date (first snapshot on or after the previous option's
+expiration, starting 2019-03-15) sell the put with the stored expiration nearest to 28 days ahead
+(21 to 35 accepted) at the strike closest to and not above spot, hold to expiry, settle at that
+expiration's SPY close, roll. Thirteen cycles a year instead of twelve; the option is a weekly-
+series contract when the 4-week date is not a monthly. Validation is per cycle against the
+`^PUT` index return over the same calendar span (correlation across cycles ≥ 0.90, mean absolute
+difference ≤ 0.5 pp per cycle). Costs, collateral, stages and criteria are unchanged. The loader is
+`scripts/dolthub_roll_chain.py`; the monthly loader and its partial outputs are kept for the record.
+
 ## Validation milestone (must pass before any strategy statement)
 
 Monthly return series of the engine's ATM arm versus `^PUT` monthly returns over the same months:
