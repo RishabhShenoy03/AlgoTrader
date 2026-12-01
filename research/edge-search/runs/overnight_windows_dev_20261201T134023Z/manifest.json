@@ -1,0 +1,30 @@
+{
+  "es": "results/edge-search/data/ES_1h_databento.csv",
+  "es_sha256": "18b4caba7a3253728f61676bbacb69a9da2299884868c9fe4b024906e6021cab",
+  "nq_sha256": "86139f0d37fc66d16741aeb06281e0e5e7769af7f7c66d4a69fc1ae33d67c536",
+  "zn_sha256": "5a51ab6b3b0966c436b5da34e0952f1dc018fccdec55268b252475d5490a0f14",
+  "commit": "06f8ec303dc60c858b4b68e8c5eaece0f614c3a8",
+  "command": "scripts/edge_search_overnight_windows.py --es results/edge-search/data/ES_1h_databento.csv --nq results/edge-search/data/NQ_1h_databento.csv --zn results/edge-search/data/ZN_1h_databento.csv --stage dev --seeds 300",
+  "generated_utc": "20261201T134023Z",
+  "stage": [
+    "2010-07-01",
+    "2018-12-31"
+  ],
+  "spec": {
+    "ES": {
+      "mult": 5.0,
+      "tick": 0.25,
+      "fee": 0.96
+    },
+    "NQ": {
+      "mult": 2.0,
+      "tick": 0.25,
+      "fee": 0.96
+    },
+    "ZN": {
+      "mult": 1000.0,
+      "tick": 0.015625,
+      "fee": 2.51
+    }
+  }
+}
