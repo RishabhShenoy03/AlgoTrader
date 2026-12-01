@@ -160,7 +160,10 @@ def run(markets, universe, forecast_fn, stage, capital, tick_mult, seed=None):
         if seed is not None:
             signs = np.array([seed_sign(seed, m, d) for d in common])
             f_arr = np.abs(f_arr) * signs
-        avg_abs = None
+        # Buffer (Carver): width = BUFFER x the position at a typical forecast magnitude (the
+        # trailing mean |forecast|, no look-ahead), and trades go to the buffer EDGE, not to the
+        # target. Sizing the buffer off the current target (run 1) collapsed it near zero forecasts.
+        absf = pd.Series(np.abs(f_arr)).rolling(252, min_periods=60).mean().to_numpy()
         p = 0.0
         for k in range(len(common)):
             pr, r, sv, fv = p_arr[k], r_arr[k], v_arr[k], f_arr[k]
@@ -168,20 +171,24 @@ def run(markets, universe, forecast_fn, stage, capital, tick_mult, seed=None):
                 day = p * mult * pr * (math.exp(r) - 1)
                 pnl_arr[idxs[k]] += day
                 per_m_arr[m][idxs[k]] += day
-            if not (np.isfinite(fv) and np.isfinite(sv) and sv > 0 and np.isfinite(pr)):
+            if not (np.isfinite(fv) and np.isfinite(sv) and sv > 0 and np.isfinite(pr) and np.isfinite(absf[k]) and absf[k] > 0):
                 continue
             cap_ct = LEV_CAP * capital / (mult * pr) / n
-            target = capital * TARGET_VOL * IDM * (1.0 / n) * fv / (sv * mult * pr)
-            target = max(min(target, cap_ct), -cap_ct)
-            if avg_abs is None:
-                avg_abs = abs(target) + 1e-9
-            avg_abs = 0.98 * avg_abs + 0.02 * abs(target)
-            if abs(target - p) > BUFFER * avg_abs:
-                c = abs(target - p) * (fee + tick_mult * tick_usd)
+            unit = capital * TARGET_VOL * IDM * (1.0 / n) / (sv * mult * pr)  # contracts per unit forecast
+            target = max(min(unit * fv, cap_ct), -cap_ct)
+            width = BUFFER * unit * absf[k]
+            lo_e, hi_e = target - width, target + width
+            new_p = p
+            if p < lo_e:
+                new_p = lo_e
+            elif p > hi_e:
+                new_p = hi_e
+            if new_p != p:
+                c = abs(new_p - p) * (fee + tick_mult * tick_usd)
                 pnl_arr[idxs[k]] -= c
                 cost_total += c
                 trades[m] += 1
-                p = target
+                p = new_p
         pos[m] = p
     pnl = pd.Series(pnl_arr, index=dates)
     per_m_pnl = {m: pd.Series(per_m_arr[m], index=dates) for m in universe}

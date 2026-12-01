@@ -74,6 +74,15 @@ random-sign 90th percentile; or U2 has the opposite sign of net Sharpe.
 TC1 is judged by the same thresholds plus: it must beat T1's Sharpe by ≥ 0.1 in both stages to be
 preferred, otherwise carry is reported as not adding.
 
+## Amendment after run 1 (2026-12-01, mechanics only)
+
+Run 1 (`trend_carry_dev_20261201T132659Z`) produced 59 round trips per market per year, far above
+the declared 2 to 6, because the buffer width was sized off the current target (which collapses
+when the forecast is near zero) and trades went to the target rather than to the buffer edge. Run
+2 sizes the buffer as 10% of the position at the trailing-252-day mean absolute forecast and trades
+to the buffer edge (the standard Carver construction). Signals, sizing, universe, costs and
+criteria are unchanged. Run 1 is kept as evidence; run 2 is the one judged against the criteria.
+
 ## What this cannot show
 Ten markets deliver roughly two thirds of the diversification of the 50 to 70 in the papers; a
 Sharpe standard error near 0.3 over 8 years means only large effects are detectable. Fractional
