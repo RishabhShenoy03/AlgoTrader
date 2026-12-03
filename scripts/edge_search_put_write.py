@@ -52,10 +52,15 @@ def on_or_before(series, d, back=6):
     return None, None
 
 
-def pick_put(puts, spot, mode):
+def pick_put(puts, spot, mode, otm=0.0):
     valid = [p for p in puts if p["bid"] > 0 and p["ask"] >= p["bid"]]
     if not valid:
         return None
+    if otm > 0:
+        # experiment 14: strike closest to spot x (1 - otm), must be below spot
+        target = spot * (1 - otm)
+        below = [p for p in valid if p["strike"] < spot]
+        return min(below, key=lambda p: abs(p["strike"] - target)) if below else None
     if mode == "atm":
         below = [p for p in valid if p["strike"] <= spot]
         return max(below, key=lambda p: p["strike"]) if below else min(valid, key=lambda p: abs(p["strike"] - spot))
@@ -82,8 +87,12 @@ def main() -> int:
     ap.add_argument("--tbill", required=True)
     ap.add_argument("--put-index", required=True)
     ap.add_argument("--stage", choices=list(STAGES), required=True)
+    ap.add_argument("--otm", type=float, default=0.0, help="experiment 14: OTM fraction for the strike (0 = ATM/delta arms)")
+    ap.add_argument("--cycles-per-year", type=float, default=CYCLES_PER_YEAR)
     ap.add_argument("--out", default="research/edge-search/runs")
     args = ap.parse_args()
+    global CYCLES_PER_YEAR
+    CYCLES_PER_YEAR = args.cycles_per_year
     cycles = [c for c in json.loads(Path(args.chains).read_text())["cycles"] if c.get("puts") and c.get("expiration")]
     spy = load_daily(args.spy)
     tbill = load_tbill(args.tbill)
@@ -98,7 +107,8 @@ def main() -> int:
         commit = "unknown"
     report = {"stage": args.stage, "arms": {}}
     sel = [c for c in cycles if lo <= dt.date.fromisoformat(c["snapshot"]) <= hi]
-    for mode, slip in (("atm", 0.0), ("atm_stress", 0.05), ("d30", 0.0)):
+    arms_to_run = (("atm", 0.0), ("atm_stress", 0.05), ("d30", 0.0)) if args.otm == 0 else ((f"otm{int(args.otm * 100)}", 0.0), (f"otm{int(args.otm * 100)}_stress", 0.05))
+    for mode, slip in arms_to_run:
         rows = []
         for c in sel:
             snap = dt.date.fromisoformat(c["snapshot"])
@@ -107,7 +117,7 @@ def main() -> int:
             s_exp, exp_d = on_or_before(spy, exp)
             if spot is None or s_exp is None:
                 continue
-            p = pick_put(c["puts"], spot, "atm" if mode.startswith("atm") else "d30")
+            p = pick_put(c["puts"], spot, "atm" if mode.startswith("atm") else "d30", otm=args.otm)
             if p is None:
                 continue
             K = p["strike"]
