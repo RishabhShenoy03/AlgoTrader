@@ -88,11 +88,10 @@ def main() -> int:
     ap.add_argument("--put-index", required=True)
     ap.add_argument("--stage", choices=list(STAGES), required=True)
     ap.add_argument("--otm", type=float, default=0.0, help="experiment 14: OTM fraction for the strike (0 = ATM/delta arms)")
-    ap.add_argument("--cycles-per-year", type=float, default=CYCLES_PER_YEAR)
+    ap.add_argument("--cycles-per-year", type=float, default=13.0)
     ap.add_argument("--out", default="research/edge-search/runs")
     args = ap.parse_args()
-    global CYCLES_PER_YEAR
-    CYCLES_PER_YEAR = args.cycles_per_year
+    globals()["CYCLES_PER_YEAR"] = args.cycles_per_year
     cycles = [c for c in json.loads(Path(args.chains).read_text())["cycles"] if c.get("puts") and c.get("expiration")]
     spy = load_daily(args.spy)
     tbill = load_tbill(args.tbill)
