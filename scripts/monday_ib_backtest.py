@@ -353,6 +353,12 @@ def run_arm(arm, sessions, cost, rng=None, no_stop=False):
         if RTH_OPEN not in s or (RTH_OPEN + 1) not in s:
             skips["missing_open_bar"] += 1
             continue
+        if EXIT_MIN not in s:
+            # Holiday or early-close session (Globex trades a 13:00 ET half day on cash-market
+            # holidays such as MLK Day or Labor Day): the declared 15:58 exit does not exist, so
+            # no entries. Counted, never traded. (Pre-registration amendment 1.)
+            skips["early_close_or_holiday"] += 1
+            continue
         in_pos_until = -1
         monday = d.weekday() == 0
         # --- Monday long / long controls

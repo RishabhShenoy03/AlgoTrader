@@ -137,9 +137,13 @@ def test_missing_open_bar_and_incomplete_session():
     del s[mb.RTH_OPEN]
     trades, _, skips = mb.run_arm("M", {FRI: session(FRI, flat), MON: s}, BASE)
     check(len(trades) == 0 and skips.get("missing_open_bar") == 1, "a session without the 09:30 bar is skipped")
-    s2 = session(MON, flat, end=10 * 60 + 15)  # incomplete IB
+    s2 = session(MON, flat, end=10 * 60 + 15)  # incomplete IB (also lacks the 15:58 bar)
     trades2, _, skips2 = mb.run_arm("B", {MON: s2}, BASE)
-    check(len(trades2) == 0 and skips2.get("incomplete_ib") == 1, "incomplete IB window -> no trade")
+    check(len(trades2) == 0 and skips2.get("early_close_or_holiday") == 1, "a session without the 15:58 bar is skipped before any signal")
+    # a holiday Monday (Globex half day to 13:00 ET) must not produce a Monday long
+    s3 = session(MON, quiet, end=13 * 60)
+    trades3, _, skips3 = mb.run_arm("M", {FRI: session(FRI, flat), MON: s3}, BASE)
+    check(len(trades3) == 0 and skips3.get("early_close_or_holiday") == 1, "holiday Monday half-session -> no Monday trade")
 
 
 def test_prop_breach_from_unrealised_loss_and_forced_close():

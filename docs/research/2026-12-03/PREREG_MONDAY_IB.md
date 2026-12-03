@@ -88,6 +88,16 @@ whether or not they are acted on.
 - Random-entry with Arm B's stop/target geometry: a random direction at 10:30 on every eligible
   day, 500 seeds.
 
+## Amendment 1 (2026-12-03, after the first development run, before any evaluation run)
+
+The first development run (`research/monday-ib/runs/dev_20261203T034402Z`, kept) traded 15 Monday
+"holidays": CME Globex runs a half session to 13:00 ET on cash-market holidays (MLK Day,
+Presidents' Day, Memorial Day, Juneteenth, 4 July, Labor Day), so bars existed and the
+"no trade on a holiday Monday" rule was not enforced; those trades exited at the last bar
+(`data_end`). The rule is now implemented as stated: any session without the 15:58 ET bar is
+skipped for all arms and counted (`early_close_or_holiday`). No other change; the development
+stage is re-run and the first run's numbers are superseded, not selected between.
+
 ## Stages
 
 Development 2022-01-03 to 2024-06-28. Evaluation 2024-07-01 to 2026-06-30, run once per arm that
