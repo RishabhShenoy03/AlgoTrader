@@ -1,0 +1,17 @@
+{
+  "chains": "results/edge-search/options/SPY_roll_merged.json",
+  "chains_sha256": "9cb002698ad5409daea18b58fc7b3ceebbfd7a369316903eef517d8599793f44",
+  "spy_sha256": "2686c74dd873bcc7e9d9a511ed3aca0ec143495c34643e3d8041a9d06eaeacc8",
+  "put_index_sha256": "53553c8e74446ef3ab103f7c42ccad72c0a9b77e79909f1bb2b946aab520e70e",
+  "commit": "a1b5530c6c4bce78b8d128086a72c178b2d0b5a2",
+  "command": "scripts/edge_search_put_write.py --chains results/edge-search/options/SPY_roll_merged.json --spy results/edge-search/data/SPY_1d_725846400:1796119583_20261201T100623Z.csv --tbill results/edge-search/data/IRX_tbill_2col.csv --put-index results/edge-search/data/^PUT_1d_725846400:1796132821_20261201T134701Z.csv --stage all",
+  "generated_utc": "20261203T040307Z",
+  "stage": [
+    "2019-03-01",
+    "2026-06-30"
+  ],
+  "costs": {
+    "commission": 0.65,
+    "fees": 0.1
+  }
+}

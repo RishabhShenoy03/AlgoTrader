@@ -507,6 +507,25 @@ tested here is the equity volatility risk premium via index put-writing (Cboe PU
 of evidence), which needs option-chain data; the free DoltHub archive (2019 onward) is the next
 data source to evaluate.
 
+### 5h. Experiment 12: rolling 4-week SPY put-writing (free DoltHub chains), validation against the Cboe PUT index
+
+Pre-registered (`EDGE_SEARCH_PREREG_12_SPY_PUT_WRITE.md`, with the data amendment to a rolling
+4-week cycle because the archive stores only three expirations per snapshot). 94 cycles, 2019-03-16
+to 2026-07-17; ATM put sold at the bid, held to expiry, T-bill collateral, $0.75 per contract.
+
+**Validation milestone: failed on the level criterion, passed on co-movement.** Per-cycle
+correlation with `^PUT` 0.935 (bar 0.90) but mean absolute difference 0.89 pp per cycle (bar
+0.50): the engine earns 0.63% per cycle against PUT's 0.77%. The gap has identifiable structural
+causes (SPY puts price dividends where SPX puts do not; bid fills; 4-week weekly-series options
+versus monthly; a $0.75 fee), but the pre-registration says a failed milestone stops the
+experiment, so no strategy claim is made. Diagnostics only, 2019-03 to 2026-06: put-write CAGR 7.4%
+at 13.2% vol (Sharpe over T-bills 0.41, max drawdown 29.6%, worst cycle −29.6% in March 2020)
+versus SPY 14.2% at 20.6% (0.62, 31.4%) and an equal-volatility SPY/T-bill mix 10.5% (0.62,
+20.1%). In this window put-writing on SPY was dominated by the static mix, consistent with the
+Israelov-Nielsen decomposition (mostly equity beta plus a thin volatility premium) and with a
+window that contained one crash and a strong bull market. Declared follow-up, not run: a
+dividend-adjusted and mid-price variant to isolate the level gap.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.

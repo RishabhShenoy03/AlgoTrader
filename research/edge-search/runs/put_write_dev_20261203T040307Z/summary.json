@@ -1,0 +1,245 @@
+{
+  "stage": "dev",
+  "arms": {
+    "atm": {
+      "strategy": {
+        "n": 49,
+        "cagr": 0.0401,
+        "ann_vol": 0.1745,
+        "sharpe_raw": 0.329,
+        "max_dd": 0.2957,
+        "worst": -0.2957,
+        "mean_pct": 0.441
+      },
+      "spy_same_cycles": {
+        "n": 49,
+        "cagr": 0.0939,
+        "ann_vol": 0.2542,
+        "sharpe_raw": 0.489,
+        "max_dd": 0.3139,
+        "worst": -0.3139,
+        "mean_pct": 0.956
+      },
+      "sharpe_excess_strategy": 0.266,
+      "sharpe_excess_spy": 0.445,
+      "equal_vol_static_mix": {
+        "weight_spy": 0.686,
+        "n": 49,
+        "cagr": 0.0756,
+        "ann_vol": 0.1743,
+        "sharpe_raw": 0.509,
+        "max_dd": 0.2151,
+        "worst": -0.2151,
+        "mean_pct": 0.682,
+        "sharpe_excess": 0.445
+      },
+      "validation_vs_PUT_index": {
+        "n": 49,
+        "corr": 0.946,
+        "mean_abs_diff_pp": 1.029,
+        "mean_strategy_pct": 0.441,
+        "mean_PUT_pct": 0.623,
+        "pass": false
+      },
+      "by_year": {
+        "2019": 0.125,
+        "2020": -0.0622,
+        "2021": 0.1256,
+        "2022": -0.0233
+      },
+      "spy_by_year": {
+        "2019": 0.161,
+        "2020": 0.1646,
+        "2021": 0.1836,
+        "2022": -0.1237
+      },
+      "worst_cycles": [
+        {
+          "snapshot": "2020-02-21",
+          "ret": -0.29566,
+          "spy_ret": -0.3139
+        },
+        {
+          "snapshot": "2022-04-13",
+          "ret": -0.08066,
+          "spy_ret": -0.11405
+        },
+        {
+          "snapshot": "2022-08-31",
+          "ret": -0.03377,
+          "spy_ret": -0.06238
+        },
+        {
+          "snapshot": "2022-06-08",
+          "ret": -0.02846,
+          "spy_ret": -0.06802
+        },
+        {
+          "snapshot": "2022-08-03",
+          "ret": -0.02284,
+          "spy_ret": -0.0465
+        }
+      ]
+    },
+    "atm_stress": {
+      "strategy": {
+        "n": 49,
+        "cagr": 0.0382,
+        "ann_vol": 0.1745,
+        "sharpe_raw": 0.318,
+        "max_dd": 0.2958,
+        "worst": -0.2958,
+        "mean_pct": 0.427
+      },
+      "spy_same_cycles": {
+        "n": 49,
+        "cagr": 0.0939,
+        "ann_vol": 0.2542,
+        "sharpe_raw": 0.489,
+        "max_dd": 0.3139,
+        "worst": -0.3139,
+        "mean_pct": 0.956
+      },
+      "sharpe_excess_strategy": 0.256,
+      "sharpe_excess_spy": 0.445,
+      "equal_vol_static_mix": {
+        "weight_spy": 0.686,
+        "n": 49,
+        "cagr": 0.0756,
+        "ann_vol": 0.1743,
+        "sharpe_raw": 0.509,
+        "max_dd": 0.2151,
+        "worst": -0.2151,
+        "mean_pct": 0.682,
+        "sharpe_excess": 0.445
+      },
+      "validation_vs_PUT_index": {
+        "n": 49,
+        "corr": 0.946,
+        "mean_abs_diff_pp": 1.03,
+        "mean_strategy_pct": 0.427,
+        "mean_PUT_pct": 0.623,
+        "pass": false
+      },
+      "by_year": {
+        "2019": 0.1229,
+        "2020": -0.0641,
+        "2021": 0.1241,
+        "2022": -0.0249
+      },
+      "spy_by_year": {
+        "2019": 0.161,
+        "2020": 0.1646,
+        "2021": 0.1836,
+        "2022": -0.1237
+      },
+      "worst_cycles": [
+        {
+          "snapshot": "2020-02-21",
+          "ret": -0.29581,
+          "spy_ret": -0.3139
+        },
+        {
+          "snapshot": "2022-04-13",
+          "ret": -0.08078,
+          "spy_ret": -0.11405
+        },
+        {
+          "snapshot": "2022-08-31",
+          "ret": -0.0339,
+          "spy_ret": -0.06238
+        },
+        {
+          "snapshot": "2022-06-08",
+          "ret": -0.02859,
+          "spy_ret": -0.06802
+        },
+        {
+          "snapshot": "2022-08-03",
+          "ret": -0.02296,
+          "spy_ret": -0.0465
+        }
+      ]
+    },
+    "d30": {
+      "strategy": {
+        "n": 49,
+        "cagr": 0.0247,
+        "ann_vol": 0.1637,
+        "sharpe_raw": 0.247,
+        "max_dd": 0.2882,
+        "worst": -0.2882,
+        "mean_pct": 0.311
+      },
+      "spy_same_cycles": {
+        "n": 49,
+        "cagr": 0.0939,
+        "ann_vol": 0.2542,
+        "sharpe_raw": 0.489,
+        "max_dd": 0.3139,
+        "worst": -0.3139,
+        "mean_pct": 0.956
+      },
+      "sharpe_excess_strategy": 0.18,
+      "sharpe_excess_spy": 0.445,
+      "equal_vol_static_mix": {
+        "weight_spy": 0.644,
+        "n": 49,
+        "cagr": 0.0726,
+        "ann_vol": 0.1635,
+        "sharpe_raw": 0.513,
+        "max_dd": 0.2018,
+        "worst": -0.2018,
+        "mean_pct": 0.645,
+        "sharpe_excess": 0.445
+      },
+      "validation_vs_PUT_index": {
+        "n": 49,
+        "corr": 0.933,
+        "mean_abs_diff_pp": 1.214,
+        "mean_strategy_pct": 0.311,
+        "mean_PUT_pct": 0.623,
+        "pass": false
+      },
+      "by_year": {
+        "2019": 0.1085,
+        "2020": -0.1096,
+        "2021": 0.1178,
+        "2022": -0.0061
+      },
+      "spy_by_year": {
+        "2019": 0.161,
+        "2020": 0.1646,
+        "2021": 0.1836,
+        "2022": -0.1237
+      },
+      "worst_cycles": [
+        {
+          "snapshot": "2020-02-21",
+          "ret": -0.28817,
+          "spy_ret": -0.3139
+        },
+        {
+          "snapshot": "2022-04-13",
+          "ret": -0.08066,
+          "spy_ret": -0.11405
+        },
+        {
+          "snapshot": "2022-06-08",
+          "ret": -0.01622,
+          "spy_ret": -0.06802
+        },
+        {
+          "snapshot": "2022-08-03",
+          "ret": -0.01047,
+          "spy_ret": -0.0465
+        },
+        {
+          "snapshot": "2022-11-23",
+          "ret": -0.01005,
+          "spy_ret": -0.04848
+        }
+      ]
+    }
+  }
+}
