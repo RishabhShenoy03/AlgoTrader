@@ -109,6 +109,7 @@ struct Summary {
     int stop_exits{};
     int target_exits{};
     int close_exits{};
+    int rejected_entries{};
 };
 
 } // namespace
@@ -125,6 +126,10 @@ int main(int argc, char **argv) {
         }
         Rules rules = load_rules(config);
         const int range_minutes = std::stoi(arg(argc, argv, "--range-minutes", "60"));
+        // Review fix: the range was anchored at the Globex session open (17:00 CT). An
+        // "initial balance" is the cash open; the anchor is now explicit (local minute-of-day,
+        // default 08:30 CT = 09:30 ET) and the range window starts there, not at the session open.
+        const int range_open_minute = std::stoi(arg(argc, argv, "--range-open-minute", "510"));
         const double target_r = std::stod(arg(argc, argv, "--target-r", "2"));
         const int contracts = std::stoi(arg(argc, argv, "--contracts", "1"));
         const auto out = arg(argc, argv, "--out", "results/prop-sim");
@@ -169,11 +174,18 @@ int main(int argc, char **argv) {
                 traded_this_session = false;
             }
             const int minutes_into = [&] {
-                int m = minute - rules.session_open_minute;
+                int m = minute - range_open_minute;
                 if (m < 0)
                     m += 1440;
                 return m;
             }();
+            // Bars before the range anchor (the overnight session) only mark the account.
+            const bool before_anchor = minutes_into >= 1440 - (range_open_minute - rules.session_open_minute + 1440) % 1440;
+            if (range_open && before_anchor) {
+                sim.mark(b.ts, b.close);
+                sim.extremes(b.ts, b.high, b.low);
+                continue;
+            }
             if (range_open && minutes_into < range_minutes) {
                 range_high = std::max(range_high, b.high);
                 range_low = std::min(range_low, b.low);
@@ -212,6 +224,13 @@ int main(int argc, char **argv) {
                     }
                     traded_this_session = true;
                     sim.fill(b.ts, pos.is_long, contracts, pos.entry);
+                    // Review fix: the simulator may refuse the fill (entry cutoff, verdict,
+                    // contract cap). The runner must not believe it holds a position then.
+                    if (sim.status().position == 0) {
+                        pos = {};
+                        ++summary.rejected_entries;
+                        if (pos.is_long) --summary.long_entries; else --summary.short_entries;
+                    }
                 }
             }
 
@@ -276,7 +295,9 @@ int main(int argc, char **argv) {
               << " |\n";
             s << "| Exits stop/target/close | " << summary.stop_exits << " / " << summary.target_exits
               << " / " << summary.close_exits << " |\n";
-            s << "| Skipped (both sides broke in one bar) | " << summary.skipped_ambiguous << " |\n\n";
+            s << "| Skipped (both sides broke in one bar) | " << summary.skipped_ambiguous << " |\n";
+            s << "| Entries refused by the rules layer | " << summary.rejected_entries << " |\n";
+            s << "| Range anchor (local minute) | " << range_open_minute << " |\n\n";
             s << "Bar data cannot order intrabar extremes: an open position is judged on its adverse\n";
             s << "extreme first, and a stop that gaps fills at the bar open, worse than the trigger.\n";
             s << "This is a simulation of published rules, not the firm's platform, and not a payout.\n";

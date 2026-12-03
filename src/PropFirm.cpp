@@ -1,6 +1,8 @@
 #include "PropFirm.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -98,6 +100,7 @@ Rules load_rules(const std::string &path) {
         else if (key == "instrument_is_micro") r.instrument_is_micro = parse_bool(value);
         else if (key == "daily_loss_limit") r.daily_loss_limit = number();
         else if (key == "session_utc_offset_minutes") r.session_utc_offset_minutes = std::stoi(value);
+        else if (key == "session_tz") r.session_tz = value;
         else if (key == "session_open_minute") r.session_open_minute = std::stoi(value);
         else if (key == "session_close_minute") r.session_close_minute = std::stoi(value);
         else if (key == "no_new_after_minute") r.no_new_after_minute = std::stoi(value);
@@ -128,11 +131,32 @@ Simulator::Simulator(Rules rules, std::int64_t start_ts)
                               " mode=" + to_string(rules_.mll_mode));
 }
 
+namespace {
+// Seconds of UTC offset in force at `ts` for the configured zone, from the tz database. The
+// zone is set once per process (single-threaded research tooling), as CrtClock does.
+std::int64_t tz_offset_seconds(const std::string &zone, std::int64_t ts) {
+    static std::string current;
+    if (current != zone) {
+        setenv("TZ", zone.c_str(), 1);
+        tzset();
+        current = zone;
+    }
+    const std::time_t t = static_cast<std::time_t>(ts);
+    std::tm local{};
+    localtime_r(&t, &local);
+    return static_cast<std::int64_t>(local.tm_gmtoff);
+}
+} // namespace
+
+std::int64_t Simulator::local_seconds(std::int64_t ts) const {
+    const std::int64_t off = rules_.session_tz.empty()
+                                 ? static_cast<std::int64_t>(rules_.session_utc_offset_minutes) * 60
+                                 : tz_offset_seconds(rules_.session_tz, ts);
+    return ts + off;
+}
+
 int Simulator::local_minute(std::int64_t ts) const {
-    // Minutes since the local epoch, then folded into a day. The offset is configuration:
-    // DST is the caller's business, and is called out in the docs rather than guessed.
-    const std::int64_t local = ts + static_cast<std::int64_t>(rules_.session_utc_offset_minutes) * 60;
-    std::int64_t m = local / 60;
+    std::int64_t m = local_seconds(ts) / 60;
     m %= 1440;
     if (m < 0)
         m += 1440;
@@ -140,8 +164,7 @@ int Simulator::local_minute(std::int64_t ts) const {
 }
 
 std::int64_t Simulator::day_key(std::int64_t ts) const {
-    const std::int64_t local = ts + static_cast<std::int64_t>(rules_.session_utc_offset_minutes) * 60;
-    const std::int64_t shifted = local - static_cast<std::int64_t>(rules_.session_open_minute) * 60;
+    const std::int64_t shifted = local_seconds(ts) - static_cast<std::int64_t>(rules_.session_open_minute) * 60;
     std::int64_t d = shifted / 86400;
     if (shifted < 0 && shifted % 86400 != 0)
         --d;

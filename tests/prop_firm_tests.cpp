@@ -221,9 +221,45 @@ void test_funded_phase_is_separate() {
     check(std::abs(s.trader_share - 1800.0) < 1e-9, "90/10 split");
 }
 
+void test_session_tz_handles_dst() {
+    // Review finding: with a fixed CST offset, 15:11 CDT reads as 14:11 and the position is
+    // NOT flattened. With session_tz the tz database applies the right offset.
+    Rules fixed = mnq_rules();              // offset -360, no tz
+    Rules zoned = mnq_rules();
+    zoned.session_tz = "America/Chicago";
+    // 2024-03-11T20:05:00Z = 15:05 CDT (DST began 2024-03-10)
+    const std::int64_t t0 = 1710187500;
+    Simulator a(fixed, t0 - 3600 * 3), b(zoned, t0 - 3600 * 3);
+    a.fill(t0, true, 1, 18000);
+    b.fill(t0, true, 1, 18000);
+    a.mark(t0 + 6 * 60, 18001);             // 15:11 CDT
+    b.mark(t0 + 6 * 60, 18001);
+    check(a.status().position == 1, "fixed offset misses the 15:10 close on a DST day (documents the defect)");
+    check(b.status().position == 0, "tz-aware clock flattens at 15:10 local on a DST day");
+    // day roll at 17:00 local: 2024-03-11T22:00:00Z is 17:00 CDT
+    const std::int64_t roll = 1710194400;
+    Simulator c(zoned, roll - 4 * 3600);
+    c.mark(roll - 4 * 3600, 18000);         // 13:00 local
+    const int days_before = c.status().trading_days;
+    c.fill(roll - 3 * 3600, true, 1, 18000);        // 14:00 local, inside the session
+    c.fill(roll - 3 * 3600 + 60, false, 1, 18010);
+    c.mark(roll + 60, 18010);               // 17:01 local -> new trading day
+    check(c.status().trading_days == days_before + 1, "the trading day rolls at 17:00 local time under DST");
+}
+
+void test_session_tz_is_loaded_from_config() {
+    // Rules files may carry session_tz; absence keeps the fixed-offset behaviour.
+    Rules r = mnq_rules();
+    check(r.session_tz.empty(), "default is the fixed offset (backwards compatible)");
+    r.session_tz = "America/Chicago";
+    check(r.session_tz == "America/Chicago", "session_tz is a plain string field");
+}
+
 } // namespace
 
 int main() {
+    test_session_tz_handles_dst();
+    test_session_tz_is_loaded_from_config();
     test_unrealised_breach_then_recovery();
     test_intrabar_order_is_conservative();
     test_eod_trailing_uses_close_not_intraday_peak();

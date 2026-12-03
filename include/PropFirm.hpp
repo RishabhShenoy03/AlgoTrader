@@ -43,7 +43,11 @@ struct Rules {
     double daily_loss_limit{0.0};         // 0 = none
     // Session, expressed in the venue's local clock. 17:00 -> 15:10 next day is a trading
     // day that starts the evening before; minutes are minutes-of-local-day.
-    int session_utc_offset_minutes{-360}; // CT standard time; -300 under DST
+    int session_utc_offset_minutes{-360}; // CT standard time; -300 under DST (used when session_tz is empty)
+    // When set (e.g. "America/Chicago"), local time comes from the system tz database and DST
+    // is handled; the fixed offset above is then ignored. Review finding: a fixed offset puts
+    // the 15:10 flatten and the 17:00 day roll one hour off for ~8 months a year.
+    std::string session_tz;
     int session_open_minute{17 * 60};
     int session_close_minute{15 * 60 + 10};
     int no_new_after_minute{15 * 60 + 8};
@@ -118,6 +122,7 @@ class Simulator {
     double fee_per_contract() const {
         return rules_.commission_per_contract_side + rules_.exchange_fee_per_contract_side;
     }
+    std::int64_t local_seconds(std::int64_t ts) const;
     int local_minute(std::int64_t ts) const;
     std::int64_t day_key(std::int64_t ts) const;
     void log(std::int64_t ts, const std::string &kind, const std::string &detail);
