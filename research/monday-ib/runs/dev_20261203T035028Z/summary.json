@@ -1,0 +1,293 @@
+{
+  "stage": "dev",
+  "sessions": 643,
+  "arms": {
+    "M": {
+      "base": {
+        "n": 110,
+        "gross": 2780.75,
+        "fees": 136.4,
+        "net": 2644.35,
+        "mean": 24.04,
+        "t": 1.0,
+        "win_rate": 0.5,
+        "profit_factor": 1.26,
+        "net_without_top5": -200.95,
+        "max_dd_realised": 1801.64,
+        "max_dd_mtm_lower_bound": 1883.12,
+        "exits": {
+          "stop": 36,
+          "stop_gap": 0,
+          "target": 0,
+          "time": 74,
+          "data_end": 0
+        },
+        "by_year": {
+          "2022": -741.81,
+          "2023": 3432.44,
+          "2024": -46.28
+        },
+        "skips": {
+          "no_prev_range": 1,
+          "early_close_or_holiday": 21
+        }
+      },
+      "stress": {
+        "n": 110,
+        "gross": 2596.75,
+        "fees": 136.4,
+        "net": 2460.35,
+        "mean": 22.37,
+        "t": 0.94,
+        "win_rate": 0.5,
+        "profit_factor": 1.24,
+        "net_without_top5": -374.95,
+        "max_dd_realised": 1816.64,
+        "max_dd_mtm_lower_bound": 1902.12,
+        "exits": {
+          "stop": 36,
+          "stop_gap": 0,
+          "target": 0,
+          "time": 74,
+          "data_end": 0
+        },
+        "by_year": {
+          "2022": -811.81,
+          "2023": 3355.44,
+          "2024": -83.28
+        },
+        "skips": {
+          "no_prev_range": 1,
+          "early_close_or_holiday": 21
+        }
+      }
+    },
+    "B": {
+      "base": {
+        "n": 543,
+        "gross": 4616.75,
+        "fees": 673.32,
+        "net": 3943.43,
+        "mean": 7.26,
+        "t": 1.01,
+        "win_rate": 0.457,
+        "profit_factor": 1.11,
+        "net_without_top5": 1681.13,
+        "max_dd_realised": 2756.73,
+        "max_dd_mtm_lower_bound": 2814.23,
+        "exits": {
+          "stop": 264,
+          "stop_gap": 0,
+          "target": 111,
+          "time": 168,
+          "data_end": 0
+        },
+        "by_year": {
+          "2022": 4380.8,
+          "2023": 773.99,
+          "2024": -1211.36
+        },
+        "skips": {
+          "no_breakout": 50,
+          "early_close_or_holiday": 21,
+          "ib_range_filter": 29
+        }
+      },
+      "stress": {
+        "n": 543,
+        "gross": 3752.75,
+        "fees": 673.32,
+        "net": 3079.43,
+        "mean": 5.67,
+        "t": 0.79,
+        "win_rate": 0.449,
+        "profit_factor": 1.08,
+        "net_without_top5": 817.63,
+        "max_dd_realised": 2930.73,
+        "max_dd_mtm_lower_bound": 2989.23,
+        "exits": {
+          "stop": 264,
+          "stop_gap": 0,
+          "target": 111,
+          "time": 168,
+          "data_end": 0
+        },
+        "by_year": {
+          "2022": 4052.8,
+          "2023": 415.99,
+          "2024": -1389.36
+        },
+        "skips": {
+          "no_breakout": 50,
+          "early_close_or_holiday": 21,
+          "ib_range_filter": 29
+        }
+      }
+    },
+    "C": {
+      "base": {
+        "n": 568,
+        "gross": 8359.0,
+        "fees": 704.32,
+        "net": 7654.68,
+        "mean": 13.48,
+        "t": 1.7,
+        "win_rate": 0.468,
+        "profit_factor": 1.18,
+        "net_without_top5": 4798.38,
+        "max_dd_realised": 2042.18,
+        "max_dd_mtm_lower_bound": 2099.68,
+        "exits": {
+          "stop": 257,
+          "stop_gap": 0,
+          "target": 96,
+          "time": 215,
+          "data_end": 0
+        },
+        "by_year": {
+          "2022": 4439.44,
+          "2023": 4233.82,
+          "2024": -1018.58
+        },
+        "skips": {
+          "no_prev_range": 1,
+          "no_breakout": 50,
+          "early_close_or_holiday": 21,
+          "ib_range_filter": 29,
+          "signal_while_in_position": 85
+        }
+      },
+      "stress": {
+        "n": 568,
+        "gross": 7451.0,
+        "fees": 704.32,
+        "net": 6746.68,
+        "mean": 11.88,
+        "t": 1.5,
+        "win_rate": 0.461,
+        "profit_factor": 1.16,
+        "net_without_top5": 3896.38,
+        "max_dd_realised": 2208.23,
+        "max_dd_mtm_lower_bound": 2266.73,
+        "exits": {
+          "stop": 257,
+          "stop_gap": 0,
+          "target": 96,
+          "time": 215,
+          "data_end": 0
+        },
+        "by_year": {
+          "2022": 4095.44,
+          "2023": 3856.82,
+          "2024": -1205.58
+        },
+        "skips": {
+          "no_prev_range": 1,
+          "no_breakout": 50,
+          "early_close_or_holiday": 21,
+          "ib_range_filter": 29,
+          "signal_while_in_position": 85
+        }
+      }
+    }
+  },
+  "controls": {
+    "LONG_ALL": {
+      "n": 622,
+      "gross": 181.5,
+      "fees": 771.28,
+      "net": -589.78,
+      "mean": -0.95,
+      "t": -0.07,
+      "win_rate": 0.514,
+      "profit_factor": 0.99,
+      "net_without_top5": -6014.58,
+      "max_dd_realised": 8977.98,
+      "max_dd_mtm_lower_bound": 9227.3,
+      "exits": {
+        "stop": 0,
+        "stop_gap": 0,
+        "target": 0,
+        "time": 622,
+        "data_end": 0
+      },
+      "by_year": {
+        "2022": -8288.0,
+        "2023": 6383.48,
+        "2024": 1314.74
+      }
+    },
+    "LONG_MON": {
+      "n": 111,
+      "gross": 3544.0,
+      "fees": 137.64,
+      "net": 3406.36,
+      "mean": 30.69,
+      "t": 1.12,
+      "win_rate": 0.559,
+      "profit_factor": 1.32,
+      "net_without_top5": 405.06,
+      "max_dd_realised": 2780.0,
+      "max_dd_mtm_lower_bound": 2904.0,
+      "exits": {
+        "stop": 0,
+        "stop_gap": 0,
+        "target": 0,
+        "time": 111,
+        "data_end": 0
+      },
+      "by_year": {
+        "2022": -707.8,
+        "2023": 4035.44,
+        "2024": 78.72
+      }
+    },
+    "LONG_ALL_by_weekday": {
+      "Mon": 30.69,
+      "Tue": -8.3,
+      "Wed": -13.49,
+      "Thu": -13.65,
+      "Fri": 4.5
+    },
+    "RANDOM_B": {
+      "seeds": 200,
+      "p5": -8899.320000000002,
+      "p50": -1724.070000000002,
+      "p95": 4226.9299999999985,
+      "B_actual": 3943.43,
+      "B_percentile": 0.94
+    }
+  },
+  "prop": {
+    "M": {
+      "starts": 30,
+      "passed": 18,
+      "failed": 0,
+      "unresolved": 12,
+      "days_to_pass_median": 281.0,
+      "days_to_fail_median": null,
+      "median_window_days": 281.0,
+      "window_overlap_note": "starts are 1 month (~21 sessions) apart; a median window longer than 21 sessions means consecutive windows overlap and are not independent"
+    },
+    "B": {
+      "starts": 30,
+      "passed": 7,
+      "failed": 17,
+      "unresolved": 6,
+      "days_to_pass_median": 126,
+      "days_to_fail_median": 229,
+      "median_window_days": 176.0,
+      "window_overlap_note": "starts are 1 month (~21 sessions) apart; a median window longer than 21 sessions means consecutive windows overlap and are not independent"
+    },
+    "C": {
+      "starts": 30,
+      "passed": 16,
+      "failed": 6,
+      "unresolved": 8,
+      "days_to_pass_median": 151.0,
+      "days_to_fail_median": 81.0,
+      "median_window_days": 128.5,
+      "window_overlap_note": "starts are 1 month (~21 sessions) apart; a median window longer than 21 sessions means consecutive windows overlap and are not independent"
+    }
+  }
+}
