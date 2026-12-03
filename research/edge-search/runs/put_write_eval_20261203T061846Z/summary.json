@@ -1,0 +1,165 @@
+{
+  "stage": "eval",
+  "arms": {
+    "otm5": {
+      "strategy": {
+        "n": 45,
+        "cagr": 0.0471,
+        "ann_vol": 0.0043,
+        "sharpe_raw": 10.825,
+        "max_dd": 0.0,
+        "worst": 0.0023,
+        "mean_pct": 0.355
+      },
+      "spy_same_cycles": {
+        "n": 45,
+        "cagr": 0.0935,
+        "ann_vol": 0.0997,
+        "sharpe_raw": 0.947,
+        "max_dd": 0.0996,
+        "worst": -0.0528,
+        "mean_pct": 0.727
+      },
+      "sharpe_excess_strategy": 5.191,
+      "sharpe_excess_spy": 0.72,
+      "equal_vol_static_mix": {
+        "weight_spy": 0.043,
+        "n": 45,
+        "cagr": 0.026,
+        "ann_vol": 0.0044,
+        "sharpe_raw": 5.896,
+        "max_dd": 0.0008,
+        "worst": -0.0007,
+        "mean_pct": 0.198,
+        "sharpe_excess": 0.72
+      },
+      "validation_vs_PUT_index": {
+        "n": 45,
+        "corr": 0.462,
+        "mean_abs_diff_pp": 1.014,
+        "mean_strategy_pct": 0.355,
+        "mean_PUT_pct": 0.457,
+        "pass": false
+      },
+      "by_year": {
+        "2023": 0.0518,
+        "2024": 0.0364,
+        "2025": 0.0461,
+        "2026": 0.0286
+      },
+      "spy_by_year": {
+        "2023": 0.2045,
+        "2024": 0.0247,
+        "2025": 0.0495,
+        "2026": 0.0518
+      },
+      "worst_cycles": [
+        {
+          "snapshot": "2026-05-22",
+          "ret": 0.00232,
+          "spy_ret": -0.01085
+        },
+        {
+          "snapshot": "2024-06-21",
+          "ret": 0.00238,
+          "spy_ret": 0.0186
+        },
+        {
+          "snapshot": "2025-12-05",
+          "ret": 0.0024,
+          "spy_ret": -0.00744
+        },
+        {
+          "snapshot": "2023-12-22",
+          "ret": 0.00248,
+          "spy_ret": -0.0121
+        },
+        {
+          "snapshot": "2025-08-15",
+          "ret": 0.00248,
+          "spy_ret": 0.0025
+        }
+      ]
+    },
+    "otm5_stress": {
+      "strategy": {
+        "n": 45,
+        "cagr": 0.0458,
+        "ann_vol": 0.0043,
+        "sharpe_raw": 10.562,
+        "max_dd": 0.0,
+        "worst": 0.0022,
+        "mean_pct": 0.345
+      },
+      "spy_same_cycles": {
+        "n": 45,
+        "cagr": 0.0935,
+        "ann_vol": 0.0997,
+        "sharpe_raw": 0.947,
+        "max_dd": 0.0996,
+        "worst": -0.0528,
+        "mean_pct": 0.727
+      },
+      "sharpe_excess_strategy": 4.913,
+      "sharpe_excess_spy": 0.72,
+      "equal_vol_static_mix": {
+        "weight_spy": 0.043,
+        "n": 45,
+        "cagr": 0.026,
+        "ann_vol": 0.0044,
+        "sharpe_raw": 5.913,
+        "max_dd": 0.0008,
+        "worst": -0.0007,
+        "mean_pct": 0.198,
+        "sharpe_excess": 0.72
+      },
+      "validation_vs_PUT_index": {
+        "n": 45,
+        "corr": 0.461,
+        "mean_abs_diff_pp": 1.018,
+        "mean_strategy_pct": 0.345,
+        "mean_PUT_pct": 0.457,
+        "pass": false
+      },
+      "by_year": {
+        "2023": 0.0501,
+        "2024": 0.0352,
+        "2025": 0.0449,
+        "2026": 0.0281
+      },
+      "spy_by_year": {
+        "2023": 0.2045,
+        "2024": 0.0247,
+        "2025": 0.0495,
+        "2026": 0.0518
+      },
+      "worst_cycles": [
+        {
+          "snapshot": "2026-05-22",
+          "ret": 0.00225,
+          "spy_ret": -0.01085
+        },
+        {
+          "snapshot": "2024-06-21",
+          "ret": 0.00229,
+          "spy_ret": 0.0186
+        },
+        {
+          "snapshot": "2025-12-05",
+          "ret": 0.00232,
+          "spy_ret": -0.00744
+        },
+        {
+          "snapshot": "2023-12-22",
+          "ret": 0.00237,
+          "spy_ret": -0.0121
+        },
+        {
+          "snapshot": "2025-08-15",
+          "ret": 0.0024,
+          "spy_ret": 0.0025
+        }
+      ]
+    }
+  }
+}
