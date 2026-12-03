@@ -552,6 +552,47 @@ futures would cut the cost by about a quarter, not by the factor of five needed.
 negative on the same clocks, so it is a Treasury effect, not a time-of-day artefact. Nothing goes
 to evaluation. This is the cleanest "real but un-harvestable at retail cost" result of the series.
 
+### 5j. Experiment 14: short-dated (~2-week) out-of-the-money SPY put-writing. First arm to pass both stages, with a caveat that matters
+
+Pre-registered (`docs/research/2026-12-03/EDGE_SEARCH_PREREG_14_SHORT_OTM_PUTS.md`) from a 2026
+Knowledge-Based Systems paper on SPXW put-writing (ultra-short, far-OTM best). Data: the 94
+experiment-12 snapshots, each with the stored ~14-day expiration (DoltHub), strikes at about 4%
+below spot for both the "5%" and "3%" arms because the archive's strike grid is coarse (median
+K/S 0.959 and 0.962). One SPY put sold at the bid, held to expiry, cash-settled, T-bill collateral,
+$0.75 per contract; **a put is held on only 53% of trading days** (2-week option every 4 weeks).
+
+| Arm | Stage | Cycles | CAGR | Vol | Sharpe over T-bills | Max DD (expiry accounting) | Worst cycle | SPY same spans (CAGR / Sharpe / DD) | Equal-vol mix (CAGR / Sharpe / DD) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| S1 ~5% OTM | Dev 2019-03 to 2022-12 | 49 | 3.8% | 4.6% | **0.71** | 6.7% | −6.7% (Feb 2020) | 6.7% / 0.52 / 15.5% | 2.9% / 0.52 / 5.0% |
+| S1 | Eval 2023-01 to 2026-06 (one run) | 45 | 4.7% | 0.4% | 5.19 | 0.0% | +0.2% | 9.4% / 0.72 / 10.0% | 2.6% / 0.72 / 0.1% |
+| S2 ~3% OTM | Dev | 49 | 5.4% | 5.6% | **0.88** | 6.7% | −6.7% | 6.7% / 0.52 / 15.5% | 3.3% / 0.52 / 6.2% |
+| S2 | Eval (one run) | 45 | 5.6% | 1.9% | 1.72 | 2.5% | −2.5% | 9.4% / 0.72 / 10.0% | 3.7% / 0.72 / 1.5% |
+
+Both arms pass every pre-registered criterion in both stages (stress costs change Sharpe by
+under 0.05). **That is the honest headline, and it is not yet a result**, for three reasons that
+the pre-registration itself anticipated and that the diagnostics make concrete:
+
+1. **Expiry-only accounting hides the mark-to-market.** The evaluation's zero losing cycles are a
+   property of the sampling grid: the 2025-03-28 → 04-11 cycle (K = 533) settled with SPY at
+   533.94 after SPY had closed at 496 on 04-08; the intra-cycle intrinsic loss was **−6.7% of
+   collateral on a close basis and −9.4% on a low basis** while the booked result was +0.34%. The
+   same cycle is the worst in development's accounting terms (Feb 2020: −6.7% realised, −10.5% on
+   lows). A cash-secured writer survives these, but any account measured on equity does not see a
+   0.4% volatility.
+2. **Coverage is half the calendar**, and the two largest 2023 to 2026 drawdowns fell partly or
+   wholly between held cycles (Aug 2024 began three days after a cycle expired; the April 2025
+   crash was caught only by its last day). Over 2019 to 2026, 7.4% of all 10-trading-day windows
+   lost more than 4%; the design samples about half of them.
+3. The dev and eval periods contain exactly one crash each; the premium harvested in between is
+   real (the VRP literature's prior) but the payoff distribution is dominated by the tails.
+
+Declared follow-up, running now: a **true continuous 2-week roll** (about 190 cycles, no gaps)
+with the same strikes and costs, plus the intra-cycle MTM lower bound reported alongside expiry
+results. If that passes the same criteria on both stages with MTM drawdown below SPY's, this
+becomes the first candidate in the series worth a prospective shadow log (XSP, one contract,
+cash-secured). It is still not an edge over holding SPY on return; it is a volatility-premium
+sleeve with a documented crash profile.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.
