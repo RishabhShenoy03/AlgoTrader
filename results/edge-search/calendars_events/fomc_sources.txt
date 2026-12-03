@@ -1,0 +1,1 @@
+Parsed from statement links (monetaryYYYYMMDDa) on federalreserve.gov fomchistorical2010..2020.htm and fomccalendars.htm, retrieved 2026-12-03. Excluded unscheduled statements: 2010-05-09, 2011-11-30, 2020-03-03, 2020-03-15, 2020-03-23, 2020-03-31, 2020-08-27

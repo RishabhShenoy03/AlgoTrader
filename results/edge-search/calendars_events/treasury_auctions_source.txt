@@ -1,0 +1,1 @@
+FiscalData API accounting/od/auctions_query, filter auction_date>=2010-01-01 security_type in (Note,Bond), retrieved 2026-12-03; tenor_years rounds reopening terms (e.g. 9-Year 10-Month) up to the benchmark tenor.
