@@ -1,0 +1,27 @@
+{
+  "bars": "results/monday-ib/NQ_v0_1m_2022_2026_bars.csv",
+  "bars_sha256": "0f8aa6200ecb621ce34e8dfe07048f8d1080da33e4bfdc643c5da343bb22cbc2",
+  "rules": "configs/prop-topstep-50k.conf",
+  "rules_sha256": "817f1d9a773a8d53749a48249a2b93b3adc93a40d6da0820bfdd2c0545595aa3",
+  "commit": "a1ce0c8125957b2f725e1f7df3fc1398217b3016",
+  "command": "scripts/monday_ib_backtest.py --bars results/monday-ib/NQ_v0_1m_2022_2026_bars.csv --stage dev --arms M,B,C --rules configs/prop-topstep-50k.conf --seeds 200 --out research/monday-ib/runs",
+  "generated_utc": "20261203T034402Z",
+  "stage": [
+    "2022-01-03",
+    "2024-06-28"
+  ],
+  "costs": {
+    "base": {
+      "fee": 0.62,
+      "slip_ticks": 1.0
+    },
+    "stress": {
+      "fee": 0.62,
+      "slip_ticks": 3.0
+    }
+  },
+  "ib_filter": [
+    0.002,
+    0.02
+  ]
+}
