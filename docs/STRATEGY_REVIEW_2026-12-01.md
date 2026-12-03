@@ -526,6 +526,32 @@ Israelov-Nielsen decomposition (mostly equity beta plus a thin volatility premiu
 window that contained one crash and a strong bull market. Declared follow-up, not run: a
 dividend-adjusted and mid-price variant to isolate the level gap.
 
+### 5i. Experiment 13: Treasury auction price pressure, refunding gains, FOMC windows (official calendars)
+
+Pre-registered (`docs/research/2026-12-03/EDGE_SEARCH_PREREG_13_TREASURY_EVENTS.md`) after locating
+the sources through the OpenAlex/arXiv APIs: NY Fed Staff Report 1188 (2026) on auction-day price
+pressure, a 2024 SocArXiv preprint on pre-refunding gains, and the 2020/2024 pre-FOMC-drift
+follow-ups. Calendars: Treasury Fiscal Data API (1,289 nominal coupon auctions 2010 to 2026, TIPS
+and FRNs excluded after a first run that had included 10-year TIPS days; both runs kept) and FOMC
+statement dates parsed from the Federal Reserve's own pages (136 scheduled decisions). Hourly ZN
+and ES front-month bars; full-size ZN costs ($2.51 + one 1/64 tick per side), MES economics for ES.
+
+| Arm (development 2010-07 to 2018-12) | n | Gross/event | Net/event | t | Event minus baseline t | Random-day pct | Verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| T1 short ZN 09:00→13:00 on 10-year auction days | 102 | +$10.6 | −$25.7 | −1.34 | 1.05 | 81% | fail |
+| T2 long ZN 13:00→16:00 on 10-year auction days | 102 | **+$40.3 (~3 bps)** | +$4.0 | 0.20 | **2.15** | **99.3%** | fail on net; the paper's reversal is visible gross |
+| T3 both windows, all coupon auctions | 1,196 | +$8.0 | −$28.3 | −4.99 | **2.85** | 100% | fail; same shape, smaller |
+| R1 long ZN session before refunding announcement | 34 | +$1.4 | −$34.9 | −0.74 | −0.12 | 45% | fail; no sign of the preprint's effect |
+| F1 long ES 14:00 pre-FOMC → 14:00 decision | 68 | +$11.0 | +$6.5 (5.5 bps) | 1.19 | 1.31 | 75% | fail; consistent with the documented decay |
+| F2 long ES 14:00→16:00 decision day | 68 | −$4.0 | −$8.4 | −0.85 | −0.43 | 15% | fail |
+
+Reading: the auction-day pattern replicates in sign and in the event-minus-baseline test (the
+clock window alone does not explain it), at roughly 3 bps gross for the post-auction reversal and
+under 1 bp for the pre-auction leg, against a 2.9 bps retail round trip in ZN. Micro 10-year yield
+futures would cut the cost by about a quarter, not by the factor of five needed. The ES placebo is
+negative on the same clocks, so it is a Treasury effect, not a time-of-day artefact. Nothing goes
+to evaluation. This is the cleanest "real but un-harvestable at retail cost" result of the series.
+
 ## 6. One concrete next action
 
 **Create a Databento account, run `metadata.get_cost(dataset="GLBX.MDP3", schema="ohlcv-1m", stype_in="parent", symbols=["GC.FUT","MGC.FUT","MCL.FUT"], start="2010-06-06", end=<today>)`, and report the quoted dollar figure.** This spends nothing. If the quote (plus `ohlcv-1d` and `definition`) fits inside the $125 credit, pull it, hash it, and freeze it as the project's reference dataset. I am not doing this for you because it requires an account in your name and I was told not to acquire data without asking.

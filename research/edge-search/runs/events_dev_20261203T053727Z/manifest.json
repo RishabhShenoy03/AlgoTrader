@@ -1,0 +1,34 @@
+{
+  "zn": "results/edge-search/data/ZN_1h_databento.csv",
+  "zn_sha256": "5a51ab6b3b0966c436b5da34e0952f1dc018fccdec55268b252475d5490a0f14",
+  "es": "results/edge-search/data/ES_1h_databento.csv",
+  "es_sha256": "18b4caba7a3253728f61676bbacb69a9da2299884868c9fe4b024906e6021cab",
+  "auctions": "results/edge-search/calendars_events/treasury_coupon_auctions.csv",
+  "auctions_sha256": "f9c808e671f5e04b4f6d027a4e99ed02f62667cfb8b64a40524d8dd3b68556e5",
+  "fomc": "results/edge-search/calendars_events/fomc_decision_days.csv",
+  "fomc_sha256": "e1d29321274623a556bfc4b228d76a80ea159a948630a87b188cd0a365e0e86e",
+  "refunding_rule": "first Wednesday of Feb/May/Aug/Nov (assumption)",
+  "commit": "2e9be4c9eb881371cb04c6f2b5031e233dccb840",
+  "command": "scripts/edge_search_events.py --zn results/edge-search/data/ZN_1h_databento.csv --es results/edge-search/data/ES_1h_databento.csv --auctions results/edge-search/calendars_events/treasury_coupon_auctions.csv --fomc results/edge-search/calendars_events/fomc_decision_days.csv --stage dev --arms T1,T2,T3 --seeds 300",
+  "generated_utc": "20261203T053727Z",
+  "stage": [
+    "2010-07-01",
+    "2018-12-31"
+  ],
+  "spec": {
+    "ZN": {
+      "mult": 1000.0,
+      "tick": 0.015625,
+      "fee": 2.51
+    },
+    "ES": {
+      "mult": 5.0,
+      "tick": 0.25,
+      "fee": 0.96
+    }
+  },
+  "costs": {
+    "base": 1.0,
+    "stress": 3.0
+  }
+}
