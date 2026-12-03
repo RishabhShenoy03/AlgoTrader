@@ -53,6 +53,28 @@ Retrieved **2026-12-01** from the official help centre and pricing page:
 - DST is not inferred: `session_utc_offset_minutes` is an explicit input (-360 CST, -300 CDT).
   A bar series spanning a DST change needs two runs or a corrected offset.
 
+## Independent review (2026-12-03) and fixes
+
+Reviewed against the code and the tests, not against the help centre (which was not reachable
+in the reviewing session; the rule figures above remain DeepSeek's reading of 2026-12-01 and
+should be re-verified, in particular the consistency percentage, which has been published as 50%
+as well as 55%). Correct as implemented: equity = balance + unrealised; real-time breach on the
+adverse intrabar extreme; EOD trailing threshold that never falls and locks at the start balance;
+contract cap in traded units; per-side fees; daily-loss lock as non-fatal; consistency uplift;
+minimum days; forced flatten; verdict finality. Three defects were fixed with regression tests:
+
+1. **DST.** A fixed UTC offset put the 15:10 flatten and the 17:00 day roll one hour off for
+   about eight months a year. `session_tz = America/Chicago` now uses the tz database; the old
+   fixed offset remains the default for backwards compatibility (`test_session_tz_handles_dst`).
+2. **Runner/simulator divergence.** `prop_sim` marked a position active even when the rules layer
+   refused the fill (after 15:08, after a verdict, over the cap). It now consults the simulator's
+   position and reports refused entries.
+3. **Range anchor.** The runner's "opening range" started at the Globex open (17:00 CT); an
+   initial balance is the cash open. `--range-open-minute` (default 510 = 08:30 CT) is explicit.
+
+A tz-aware Python port of the simulator (`scripts/monday_ib_backtest.py`) is used for the
+multi-start evaluations and is checked by `tests/monday_ib_tests.py`.
+
 ## Interface
 
 ```cpp
