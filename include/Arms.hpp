@@ -27,6 +27,14 @@ struct SessionInfo {
     int weekday{};           // 0 = Sunday .. 6 = Saturday, of the trade date
 };
 
+// What an entry bar is allowed to do. Bar data cannot order the high and the low inside the
+// minute in which the entry fills, and a target printed there may predate the fill.
+enum class EntryBarPolicy {
+    StopOnly,   // default: the adverse side may trigger, the favourable side may not
+    IgnoreBoth, // nothing can exit on the entry bar
+    BothSides   // either may trigger, adverse first (optimistic for the stop, generous for target)
+};
+
 struct ArmParams {
     bool breakout{false};
     int entry_offset{990};    // minutes after the session open; 990 = 09:30 CT
@@ -35,9 +43,12 @@ struct ArmParams {
     double stop_points{50.0};
     double target_r{2.0};
     bool long_only{true};
-    // 15:09 CT: one minute inside the firm's 15:10 deadline, so the rules layer's own
-    // session flatten always finds a flat book and cannot act on an arm's position.
-    std::int64_t deadline_offset{1339};
+    // 15:09 CT = 1329 minutes after the 17:00 CT open (420 + 909). The 15:10 rule is 1330;
+    // exiting one minute inside it keeps the rules layer's own session flatten from acting.
+    // (An earlier build used 1339 = 15:19 CT, which ran past the deadline and let the rules
+    // layer close every left-open position at 15:10 instead.)
+    std::int64_t deadline_offset{1329};
+    EntryBarPolicy entry_policy{EntryBarPolicy::StopOnly};
 };
 
 struct Leg {
@@ -153,14 +164,28 @@ inline Leg plan(const std::vector<Bar> &bars, const SessionInfo &s, const ArmPar
     leg.target = target;
     leg.is_long = is_long;
 
-    // Entry bar: adverse only. A target printed inside the entry bar is not credited,
-    // because the bar cannot prove it printed after the fill.
+    // Entry bar. Under StopOnly a target printed inside it is not credited, because the bar
+    // cannot prove it printed after the fill; under IgnoreBoth no exit is possible; under
+    // BothSides either may trigger, adverse first.
     const auto &eb = bars[entry_index];
-    if (is_long ? (eb.low <= stop) : (eb.high >= stop)) {
+    const bool stop_in_entry = is_long ? (eb.low <= stop) : (eb.high >= stop);
+    const bool target_in_entry = is_long ? (eb.high >= target) : (eb.low <= target);
+    auto entry_exit = [&](bool stop_side) {
         leg.exit_ts = eb.ts;
-        leg.exit_ref = is_long ? std::min(stop, eb.open) : std::max(stop, eb.open);
-        leg.exit_reason = "stop";
+        if (stop_side)
+            leg.exit_ref = is_long ? std::min(stop, eb.open) : std::max(stop, eb.open);
+        else
+            leg.exit_ref = is_long ? std::max(target, eb.open) : std::min(target, eb.open);
+        leg.exit_reason = stop_side ? "stop" : "target";
         return leg;
+    };
+    if (p.entry_policy == EntryBarPolicy::BothSides) {
+        if (stop_in_entry)
+            return entry_exit(true);
+        if (target_in_entry)
+            return entry_exit(false);
+    } else if (p.entry_policy == EntryBarPolicy::StopOnly && stop_in_entry) {
+        return entry_exit(true);
     }
 
     for (size_t i = entry_index + 1; i < bars.size(); ++i) {

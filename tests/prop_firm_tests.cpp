@@ -148,6 +148,27 @@ void test_exit_is_never_blocked_by_the_entry_cutoff() {
     check(sim.status().position == 0, "a new entry after the cutoff is refused");
 }
 
+void test_forced_liquidation_books_the_extreme_and_its_fee() {
+    Simulator sim(mnq_rules(), at(0));
+    sim.fill(at(1), true, 40, 20000);          // 40 x $0.99 entry fee
+    sim.extremes(at(2), 20050.0, 19974.0);     // adverse extreme first, then a better close
+    sim.mark(at(2), 20020.0);
+    const auto st = sim.status();
+    check(st.failed, "an intrabar dip through the threshold liquidates");
+    // The fill is at the adverse extreme (19,974), so the loss overshoots the threshold by 80
+    // rather than stopping neatly at it -- and both sides' fees are charged.
+    check(std::abs(st.balance - (50000.0 - 40 * 0.99 - 40 * 26.0 * 2.0 - 40 * 0.99)) < 1e-6,
+          "the liquidation fills at the extreme and charges the closing fee (balance=" +
+              std::to_string(st.balance) + ")");
+    check(std::abs(st.realised - (-2080.0 - 2 * 40 * 0.99)) < 1e-6,
+          "realised P&L carries both sides' fees");
+    bool flatten_at_extreme = false;
+    for (const auto &e : sim.events())
+        if (e.kind == "flatten" && e.detail.find("19974") != std::string::npos)
+            flatten_at_extreme = true;
+    check(flatten_at_extreme, "the forced fill is at the adverse extreme, not the recovering close");
+}
+
 void test_daily_loss_limit_is_not_a_breach() {
     Rules r = mnq_rules();
     r.daily_loss_limit = 500;
@@ -278,6 +299,7 @@ int main() {
     test_contract_limit();
     test_session_cutoff_and_forced_flatten();
     test_exit_is_never_blocked_by_the_entry_cutoff();
+    test_forced_liquidation_books_the_extreme_and_its_fee();
     test_daily_loss_limit_is_not_a_breach();
     test_stop_fills_worse_than_trigger();
     test_consistency_raises_the_target();

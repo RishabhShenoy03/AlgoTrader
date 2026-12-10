@@ -50,7 +50,8 @@ class IbkrBroker : public Broker {
     std::vector<ContractInfo> resolve_contracts(const std::string &symbol, const std::string &sec_type,
                                                 const std::string &exchange,
                                                 const std::string &expiry = "",
-                                                const std::string &currency = "USD");
+                                                const std::string &currency = "USD",
+                                                bool include_expired = false);
     std::vector<Bar> historical_bars(std::uint64_t ticker, const std::string &duration,
                                      const std::string &bar_size, const std::string &end_time = "",
                                      bool regular_hours = true);

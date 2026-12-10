@@ -1,5 +1,68 @@
 {
   "arms": [
+    "arms-jun-oct-policy/control/research/base/events.csv",
+    "arms-jun-oct-policy/control/research/base/run.csv",
+    "arms-jun-oct-policy/control/research/base/trades.csv",
+    "arms-jun-oct-policy/monday/research/base/events.csv",
+    "arms-jun-oct-policy/monday/research/base/run.csv",
+    "arms-jun-oct-policy/monday/research/base/trades.csv",
+    "arms-jun-oct-policy/orb/research/base/events.csv",
+    "arms-jun-oct-policy/orb/research/base/run.csv",
+    "arms-jun-oct-policy/orb/research/base/trades.csv",
+    "arms-jun-oct/combined/evaluation/base/events.csv",
+    "arms-jun-oct/combined/evaluation/base/run.csv",
+    "arms-jun-oct/combined/evaluation/base/trades.csv",
+    "arms-jun-oct/combined/evaluation/stressed/events.csv",
+    "arms-jun-oct/combined/evaluation/stressed/run.csv",
+    "arms-jun-oct/combined/evaluation/stressed/trades.csv",
+    "arms-jun-oct/combined/research/base/events.csv",
+    "arms-jun-oct/combined/research/base/run.csv",
+    "arms-jun-oct/combined/research/base/trades.csv",
+    "arms-jun-oct/combined/research/stressed/events.csv",
+    "arms-jun-oct/combined/research/stressed/run.csv",
+    "arms-jun-oct/combined/research/stressed/trades.csv",
+    "arms-jun-oct/control/evaluation/base/events.csv",
+    "arms-jun-oct/control/evaluation/base/run.csv",
+    "arms-jun-oct/control/evaluation/base/trades.csv",
+    "arms-jun-oct/control/evaluation/stressed/events.csv",
+    "arms-jun-oct/control/evaluation/stressed/run.csv",
+    "arms-jun-oct/control/evaluation/stressed/trades.csv",
+    "arms-jun-oct/control/research/base/events.csv",
+    "arms-jun-oct/control/research/base/run.csv",
+    "arms-jun-oct/control/research/base/trades.csv",
+    "arms-jun-oct/control/research/stressed/events.csv",
+    "arms-jun-oct/control/research/stressed/run.csv",
+    "arms-jun-oct/control/research/stressed/trades.csv",
+    "arms-jun-oct/monday/evaluation/base/events.csv",
+    "arms-jun-oct/monday/evaluation/base/run.csv",
+    "arms-jun-oct/monday/evaluation/base/trades.csv",
+    "arms-jun-oct/monday/evaluation/stressed/events.csv",
+    "arms-jun-oct/monday/evaluation/stressed/run.csv",
+    "arms-jun-oct/monday/evaluation/stressed/trades.csv",
+    "arms-jun-oct/monday/research/base/events.csv",
+    "arms-jun-oct/monday/research/base/run.csv",
+    "arms-jun-oct/monday/research/base/trades.csv",
+    "arms-jun-oct/monday/research/stressed/events.csv",
+    "arms-jun-oct/monday/research/stressed/run.csv",
+    "arms-jun-oct/monday/research/stressed/trades.csv",
+    "arms-jun-oct/orb/evaluation/base/events.csv",
+    "arms-jun-oct/orb/evaluation/base/run.csv",
+    "arms-jun-oct/orb/evaluation/base/trades.csv",
+    "arms-jun-oct/orb/evaluation/stressed/events.csv",
+    "arms-jun-oct/orb/evaluation/stressed/run.csv",
+    "arms-jun-oct/orb/evaluation/stressed/trades.csv",
+    "arms-jun-oct/orb/research/base/events.csv",
+    "arms-jun-oct/orb/research/base/run.csv",
+    "arms-jun-oct/orb/research/base/trades.csv",
+    "arms-jun-oct/orb/research/stressed/events.csv",
+    "arms-jun-oct/orb/research/stressed/run.csv",
+    "arms-jun-oct/orb/research/stressed/trades.csv",
+    "arms-policy/combined/research/base/events.csv",
+    "arms-policy/combined/research/base/run.csv",
+    "arms-policy/combined/research/base/trades.csv",
+    "arms-policy/orb/research/base/events.csv",
+    "arms-policy/orb/research/base/run.csv",
+    "arms-policy/orb/research/base/trades.csv",
     "arms/combined/evaluation/base/events.csv",
     "arms/combined/evaluation/base/run.csv",
     "arms/combined/evaluation/base/trades.csv",
@@ -225,6 +288,31 @@
       "sha256": "8aacf37561699e41715b555397660ae5b4d941a0aaf7bc8dac2c75ab56374c6d"
     },
     {
+      "bytes": 15416,
+      "path": "AUDIT.md",
+      "sha256": "0de788f9d560df8091d035feef1141f34b51f0611b759717f2548f62920f7546"
+    },
+    {
+      "bytes": 6237,
+      "path": "build_stitch.py",
+      "sha256": "39d328f3405599b3aea033580bf1b04f94be354ec6538330bede9e7c3e1d0427"
+    },
+    {
+      "bytes": 985,
+      "path": "stitch-manifest.json",
+      "sha256": "e76408dd854f0f73436a80e86dd7a00d2c5f08ff339038697b5ff4cf8d85bc44"
+    },
+    {
+      "bytes": 1334288,
+      "path": "bars/mnq-stitched-jun-oct-5min.csv",
+      "sha256": "d423cab19e8b8b1edc2555f233994dd8c916865516ef55d38b1b5910ae7b2bfe"
+    },
+    {
+      "bytes": 6763,
+      "path": "schedule/stitched-jun-oct-sessions.csv",
+      "sha256": "860f6460ed1eb6bbe320277f3be66c02f0f952bee0685a6899224952f1e8b59b"
+    },
+    {
       "bytes": 1977414,
       "path": "bars/mnq-front-1min-cst.csv",
       "sha256": "dacf3018fa81eaabd3f46b62720e315803f58bb4bdcd737e091c3bd1c110e0e1"
@@ -243,7 +331,7 @@
       "sha256": "96095512af1a7dc48a76f02a4c1812436886d6d527ca7ccd74b1e8552fd35a2d"
     }
   ],
-  "generated_utc": "2026-12-10T11:04:12Z",
+  "generated_utc": "2026-12-10T11:27:01Z",
   "limitations": [
     "Every series is a single contract. There is no continuous front-month series and no roll handling.",
     "The Dec-2026 contract expires 2026-12-18; data after that needs the Mar-2027 series, so any replay crossing the roll must stitch two contracts and record the seam.",
@@ -339,6 +427,30 @@
       "last_utc": "2026-12-08T21:55:00Z",
       "path": "probe-5min-front-6m/bars.csv",
       "sha256": "96095512af1a7dc48a76f02a4c1812436886d6d527ca7ccd74b1e8552fd35a2d"
+    },
+    {
+      "bars": 828,
+      "bytes": 47921,
+      "first_utc": "2026-06-15T22:00:00Z",
+      "last_utc": "2026-06-18T20:55:00Z",
+      "path": "probe-jun2026-5min/bars.csv",
+      "sha256": "9b09da57e1f8cd89cc05146983c0089bc76ae6c3f8fabbc6a47c541b49b7669b"
+    },
+    {
+      "bars": 17292,
+      "bytes": 1036655,
+      "first_utc": "2026-06-23T22:00:00Z",
+      "last_utc": "2026-09-18T20:55:00Z",
+      "path": "probe-sep2026-3m/bars.csv",
+      "sha256": "48474a92d65b78637b3f638d5c43619777613c8d3fdad7fe3fe9abbc0880d343"
+    },
+    {
+      "bars": 1116,
+      "bytes": 67049,
+      "first_utc": "2026-07-09T22:00:00Z",
+      "last_utc": "2026-07-15T22:55:00Z",
+      "path": "probe-sep2026-5min/bars.csv",
+      "sha256": "47abb3959941f5c42e95d33ff5422de55b959fcd0aedf954b93938c3b4ed519a"
     }
   ],
   "purpose": "MNQ historical sample for a prop-firm rule replay; read-only, no orders",

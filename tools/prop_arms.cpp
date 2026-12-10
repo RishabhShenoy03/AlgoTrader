@@ -92,6 +92,7 @@ int main(int argc, char **argv) {
         const auto arm = args(argc, argv, "--arm", "monday");
         const auto mode = args(argc, argv, "--mode", "research");
         const auto cost_name = args(argc, argv, "--cost", "base");
+        const auto entry_policy = args(argc, argv, "--entry-bar-policy", "stop_only");
         const auto out_root = args(argc, argv, "--out", "results/arms");
         if (bars_path.empty() || schedule_path.empty() || config_path.empty()) {
             std::cerr << "usage: prop_arms --config FILE --bars CSV --schedule CSV --arm "
@@ -164,17 +165,27 @@ int main(int argc, char **argv) {
         }
         std::sort(bars.begin(), bars.end(), [](const auto &a, const auto &b) { return a.ts < b.ts; });
 
+        arms::EntryBarPolicy policy = arms::EntryBarPolicy::StopOnly;
+        if (entry_policy == "ignore_both")
+            policy = arms::EntryBarPolicy::IgnoreBoth;
+        else if (entry_policy == "both_sides")
+            policy = arms::EntryBarPolicy::BothSides;
+        else if (entry_policy != "stop_only")
+            throw std::runtime_error("--entry-bar-policy must be stop_only, ignore_both or both_sides");
+
         arms::ArmParams monday_p;
         monday_p.breakout = false;
         monday_p.entry_offset = 990; // 09:30 CT
         monday_p.stop_points = 50;
         monday_p.target_r = 2;
+        monday_p.entry_policy = policy;
         arms::ArmParams orb_p;
         orb_p.breakout = true;
         orb_p.range_start = 930; // 08:30 CT
         orb_p.range_minutes = 60;
         orb_p.long_only = false;
         orb_p.target_r = 2;
+        orb_p.entry_policy = policy;
         arms::ArmParams control_p = monday_p;
 
         std::vector<arms::Bar> own;
@@ -246,61 +257,70 @@ int main(int argc, char **argv) {
             const double fees = 2.0 * (costs.commission + costs.fee) * contracts;
             const double net = gross - slip - fees;
 
-            // Independent MTM curve, then the same trades through the rules layer.
+            // The rules layer is the only accountant: it charges the scenario's fees on both
+            // fills, marks at every close, and tests the threshold at each bar's adverse extreme
+            // (Topstep's MLL applies "at any point during the trading day, including on
+            // unrealized P&L"). A forced liquidation inside a trade is booked there, not here.
             const double sim_pre_entry = sim.status().balance;
             sim.fill(leg.entry_ts, leg.is_long, contracts, entry_fill);
             if (sim.status().position == 0) {
                 ++skips["rules layer refused the entry (verdict reached)"];
                 continue;
             }
-            if (std::getenv("PROP_ARMS_DEBUG"))
-                std::fprintf(stderr, "  post-entry %s bal=%.2f pos=%d price=%.2f\n", r.trade_date.c_str(),
-                             sim.status().balance, sim.status().position, entry_fill);
-            balance -= (costs.commission + costs.fee) * contracts;
-            fees_paid += (costs.commission + costs.fee) * contracts;
-            // Marks while the position is open, then the exit fill, then the exit bar's mark.
-            // The exit must be applied even when it lands on the entry bar itself.
-            auto mark_equity = [&](const arms::Bar &b) {
-                const double equity =
-                    balance + (b.ts < leg.exit_ts
-                                   ? (b.close - entry_fill) * dir_sign * multiplier * contracts
-                                   : 0.0);
-                peak = std::max(peak, equity);
-                max_dd = std::max(max_dd, peak - equity);
-                sim.mark(b.ts, b.close);
-            };
-            for (const auto &b : own)
-                if (b.ts > leg.entry_ts && b.ts < leg.exit_ts)
-                    mark_equity(b);
 
-            balance += (exit_fill - entry_fill) * dir_sign * multiplier * contracts -
-                       (costs.commission + costs.fee) * contracts;
-            fees_paid += (costs.commission + costs.fee) * contracts;
-            sim.fill(leg.exit_ts, !leg.is_long, contracts, exit_fill);
-            // The rules layer is authoritative for P&L: a forced liquidation inside the trade
-            // (MLL breach) is booked by the simulator, not by the arm's intended exit.
-            double sim_delta = sim.status().balance - sim_pre_entry;
-            if (sim.status().position != 0) {
-                ++skips["exit refused by the rules layer"];
-                continue;
-            }
-            fees_paid += 0.0;
-            realised += sim_delta;
-            const double gross_rep = gross;
-            const double fees_rep = fees;
-            const double slip_rep = gross_rep - sim_delta - fees_rep;
-            for (const auto &b : own)
-                if (b.ts == leg.exit_ts) {
-                    mark_equity(b);
+            bool liquidated = false;
+            bool exit_applied = false;
+            for (const auto &b : own) {
+                if (b.ts <= leg.entry_ts)
+                    continue;
+                if (b.ts > leg.exit_ts)
+                    break;
+                sim.mark(b.ts, b.close);
+                sim.extremes(b.ts, b.high, b.low);
+                const auto mid = sim.status();
+                peak = std::max(peak, mid.equity);
+                max_dd = std::max(max_dd, peak - mid.equity);
+                if (mid.position == 0) { // the firm liquidated inside this bar
+                    if (std::getenv("PROP_ARMS_DEBUG"))
+                        std::fprintf(stderr, "  flat-before-exit %s at %s pos=0 (planned exit %s)\n",
+                                     r.trade_date.c_str(), iso(b.ts).c_str(), iso(leg.exit_ts).c_str());
+                    liquidated = true;
                     break;
                 }
+                if (b.ts == leg.exit_ts) {
+                    sim.fill(b.ts, !leg.is_long, contracts, exit_fill);
+                    exit_applied = true;
+                    if (sim.status().position != 0)
+                        ++skips["exit refused by the rules layer"];
+                }
+            }
+            // A stop on the entry bar has no later bar to carry its exit, so apply it here.
+            if (!liquidated && !exit_applied) {
+                sim.fill(leg.exit_ts, !leg.is_long, contracts, exit_fill);
+                exit_applied = true;
+            }
+            if (!liquidated && sim.status().position != 0)
+                continue; // never flat: the rules layer refused the exit
+
+            const double sim_delta = sim.status().balance - sim_pre_entry;
+            double exit_price = exit_fill;
+            std::string reason = leg.exit_reason;
+            if (liquidated) {
+                reason = "firm_liquidation";
+                const double gross_implied =
+                    sim_delta + 2.0 * (costs.commission + costs.fee) * contracts;
+                exit_price = entry_fill + gross_implied / (dir_sign * multiplier * contracts);
+            }
+            const double gross_rep = (leg.exit_ref - leg.entry_ref) * dir_sign * multiplier * contracts;
+            const double fees_rep = 2.0 * (costs.commission + costs.fee) * contracts;
+            const double slip_rep = gross_rep - sim_delta - fees_rep;
 
             if (std::getenv("PROP_ARMS_DEBUG"))
                 std::fprintf(stderr, "dbg %s %s entry=%.2f exit=%.2f net=%.2f sim_real=%.2f pos=%d\n",
                              r.trade_date.c_str(), leg.is_long ? "long" : "short", entry_fill, exit_fill, net,
                              sim.status().realised, sim.status().position);
-            trades.push_back({r.trade_date, iso(leg.entry_ts), iso(leg.exit_ts), leg.exit_reason, leg.is_long,
-                              leg.entry_ref, entry_fill, leg.stop, leg.target, leg.exit_ref, exit_fill,
+            trades.push_back({r.trade_date, iso(leg.entry_ts), iso(leg.exit_ts), reason, leg.is_long,
+                              leg.entry_ref, entry_fill, leg.stop, leg.target, leg.exit_ref, exit_price,
                               gross_rep, slip_rep, fees_rep, sim_delta});
             if (mode == "evaluation" && (sim.status().passed || sim.status().failed))
                 break;

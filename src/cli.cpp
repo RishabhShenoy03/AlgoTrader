@@ -143,7 +143,8 @@ int run_contract_lookup(const std::unordered_map<std::string, std::string> &args
     std::vector<ContractInfo> found;
     try {
         found = ibkr.resolve_contracts(symbol, value("--sec-type", "FUT"), value("--exchange", "SMART"),
-                                       value("--expiry", ""), value("--currency", "USD"));
+                                       value("--expiry", ""), value("--currency", "USD"),
+                                       args.contains("--include-expired"));
         ibkr.disconnect();
     } catch (...) {
         ibkr.disconnect();
@@ -724,7 +725,7 @@ int main(int argc, char **argv) {
                                                "--bars",          "--as-of",       "--max-stale-days",
                                                "--ledger",        "--limit-band-bps", "--execute",
                                                "--range-bars", "--max-hold-bars", "--symbol",
-                                               "--sec-type", "--expiry", "--exchange",
+                                               "--sec-type", "--expiry", "--exchange", "--include-expired",
                                                "--buckets", "--max-hold-hours", "--cutoff", "--hold-within-session", "--session-schedule", "--utc-session-schedule",
                                                "--wait-until-close", "--extended-hours", "--range-bars", "--max-hold-bars",
                                                "--long-only", "--symbol", "--sec-type", "--expiry",
@@ -732,7 +733,7 @@ int main(int argc, char **argv) {
         // Most options take a value; a few are bare switches.
         const std::set<std::string> switches = {"--execute",           "--wait-until-close",
                                                 "--extended-hours",    "--long-only",
-                                                "--hold-within-session"};
+                                                "--hold-within-session", "--include-expired"};
         for (int i = 2; i < argc;) {
             const std::string key = argv[i];
             if (!allowed.contains(key))

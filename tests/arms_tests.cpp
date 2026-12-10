@@ -62,6 +62,30 @@ void test_entry_bar_can_take_the_stop() {
     check(leg.exit_ref == 26850, "at the stop, not at the bar low");
 }
 
+void test_entry_bar_policies_diverge() {
+    // Entry bar clears the target but not the stop; the next bar takes the stop.
+    std::vector<Bar> bars{bar(990, 26900, 27050, 26880, 27040), bar(1000, 27040, 27045, 26840, 26860)};
+
+    ArmParams stop_only = monday_params();
+    stop_only.entry_policy = EntryBarPolicy::StopOnly;
+    auto a = plan(bars, session(), stop_only);
+    check(a.exit_reason == "stop" && a.exit_ts == at(1000),
+          "StopOnly: the entry-bar target is ignored and the later stop binds");
+
+    ArmParams both = monday_params();
+    both.entry_policy = EntryBarPolicy::BothSides;
+    auto b = plan(bars, session(), both);
+    check(b.exit_reason == "target" && b.exit_ts == at(990),
+          "BothSides: the entry-bar target is credited immediately");
+
+    ArmParams ignore = monday_params();
+    ignore.entry_policy = EntryBarPolicy::IgnoreBoth;
+    auto c = plan(bars, session(), ignore);
+    check(c.exit_reason == "stop" && c.exit_ts == at(1000),
+          "IgnoreBoth: neither side fires on the entry bar, and the later stop still binds");
+    check(std::abs(a.exit_ref - c.exit_ref) < 1e-9, "StopOnly and IgnoreBoth agree here");
+}
+
 void test_missing_entry_bar_is_a_skip() {
     std::vector<Bar> bars{bar(995, 26900, 26910, 26890, 26900)};
     const auto leg = plan(bars, session(), monday_params());
@@ -106,7 +130,8 @@ void test_early_close_moves_the_deadline() {
     check(deadline_ts(s, p) == at(1139), "the deadline is one minute before an early close");
     // The arm exits at 15:09 CT, one minute inside the firm's 15:10 rule, so the rules
     // layer's own session flatten never has a position to act on.
-    check(deadline_ts(session(1380), p) == at(1339), "a regular session exits one minute before 15:10 CT");
+    check(deadline_ts(session(1380), p) == at(1329), "a regular session exits one minute before 15:10 CT");
+    check(deadline_ts(session(1380), p) == at(420 + 909), "15:09 CT is 1329 minutes after the 17:00 open");
 
     std::vector<Bar> bars{bar(990, 26900, 26910, 26890, 26900), bar(1139, 26900, 26905, 26895, 26900),
                           bar(1145, 26900, 26910, 26000, 26100)}; // after the deadline
@@ -128,6 +153,7 @@ void test_no_trade_after_the_deadline() {
 int main() {
     test_entry_bar_cannot_take_the_target();
     test_entry_bar_can_take_the_stop();
+    test_entry_bar_policies_diverge();
     test_missing_entry_bar_is_a_skip();
     test_breakout_entry_and_2r_target();
     test_both_sides_in_one_bar_is_skipped();

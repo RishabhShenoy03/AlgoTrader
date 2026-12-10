@@ -1,2 +1,2 @@
 arm,mode,cost,sessions_with_rows,trades,gross,slip,fees,net,worst_trade,win_rate,max_mtm_drawdown,sim_balance,sim_realised,sim_mll,verdict,reconciled,event_utc,event_equity,event_threshold,exits,skips
-monday,research,stressed,31,6,0.00,18.00,18.00,-36.00,-106.00,33.33,444.00,49964.00,-36.00,48282.00,"evaluating",yes,,,,stop:4 target:2 ,"not a Monday:25 "
+monday,research,stressed,31,6,0.00,18.00,18.00,-36.00,-106.00,33.33,427.50,49964.00,-36.00,48282.00,"evaluating",yes,,,,stop:4 target:2 ,"not a Monday:25 "

@@ -564,7 +564,8 @@ std::vector<ContractInfo> IbkrBroker::resolve_contracts(const std::string &symbo
                                                        const std::string &sec_type,
                                                        const std::string &exchange,
                                                        const std::string &expiry,
-                                                       const std::string &currency) {
+                                                       const std::string &currency,
+                                                       bool include_expired) {
     auto &p = *impl_;
     if (!p.client.isConnected())
         throw std::runtime_error("IBKR not connected");
@@ -576,6 +577,9 @@ std::vector<ContractInfo> IbkrBroker::resolve_contracts(const std::string &symbo
     c.exchange = exchange;
     c.currency = currency;
     c.lastTradeDateOrContractMonth = expiry;
+    // An expired futures month is invisible to reqContractDetails unless this is set; without
+    // it the controller of a past period cannot be resolved at all.
+    c.includeExpired = include_expired;
     p.client.reqContractDetails(req, c);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(p.config.timeout_seconds);
     while (!p.resolution_done.contains(req)) {
@@ -733,7 +737,7 @@ void IbkrBroker::unsubscribe(std::uint64_t) {
 }
 std::vector<ContractInfo> IbkrBroker::resolve_contracts(const std::string &, const std::string &,
                                                        const std::string &, const std::string &,
-                                                       const std::string &) {
+                                                       const std::string &, bool) {
     unavailable();
 }
 std::vector<Bar> IbkrBroker::historical_bars(std::uint64_t, const std::string &, const std::string &,

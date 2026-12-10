@@ -50,7 +50,10 @@ def main():
     for rel in ("bars/mnq-2026-12-1min-raw.csv", "bars/mnq-2026-12-5min-raw.csv",
                 "verification.json", "verification.md", "contracts.csv", "requests.csv",
                 "verify_mnq.py", "prepare_prop_input.py", "README.md",
-                "PREDECLARATION.md", "RESULTS.md",
+                "PREDECLARATION.md", "RESULTS.md", "AUDIT.md",
+                "build_stitch.py", "stitch-manifest.json",
+                "bars/mnq-stitched-jun-oct-5min.csv",
+                "schedule/stitched-jun-oct-sessions.csv",
                 "bars/mnq-front-1min-cst.csv",
                 "schedule/cme-equity-index-sessions.csv",
                 "probe-5min-front-6m/bars.csv"):
@@ -83,7 +86,8 @@ def main():
         "files": files,
         "probes_on_disk": probes,
         "arms": sorted(os.path.relpath(os.path.join(dp, f), ROOT)
-                       for dp, _, fs in os.walk(os.path.join(ROOT, "arms"))
+                       for root in ("arms", "arms-jun-oct", "arms-policy", "arms-jun-oct-policy")
+                       for dp, _, fs in os.walk(os.path.join(ROOT, root))
                        for f in fs if f.endswith(".csv")),
         "exchange_schedule": {
             "session": "CME Globex equity index: Sun 17:00 - Fri 16:00 CT, 60 minute break at 16:00 CT",

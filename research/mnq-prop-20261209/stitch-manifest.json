@@ -1,0 +1,36 @@
+{
+  "file": "bars/mnq-stitched-jun-oct-5min.csv",
+  "rows": 25296,
+  "sha256": "d423cab19e8b8b1edc2555f233994dd8c916865516ef55d38b1b5910ae7b2bfe",
+  "first": "2026-06-15T22:00:00Z",
+  "last": "2026-10-26T20:55:00Z",
+  "roll_rule": "next-quarter volume > front-month volume at a session close, confirmed over 2 consecutive sessions, applied at the next session open",
+  "roll_decision_session": "2026-09-16",
+  "roll_applied_from": "2026-09-17",
+  "roll_evidence": {
+    "2026-09-15": "dec/sep = 4.08",
+    "2026-09-16": "dec/sep = 7.75",
+    "2026-09-18": "dec/sep = 59.49 (sep expiry, two sessions later)"
+  },
+  "contracts": {
+    "jun": 770561201,
+    "sep": 793356225,
+    "dec": 815824267
+  },
+  "sessions": 92,
+  "missing_sessions": [
+    "2026-06-19",
+    "2026-06-22",
+    "2026-06-23"
+  ],
+  "sessions_with_wrong_bar_count": [],
+  "early_close_sessions": [
+    "2026-07-03",
+    "2026-09-07"
+  ],
+  "seam_sessions": [
+    "2026-06-16",
+    "2026-06-24",
+    "2026-09-17"
+  ]
+}

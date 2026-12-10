@@ -1,3 +1,9 @@
+> **Correction (see `AUDIT.md` §6).** The arm numbers below were produced with a deadline
+> offset of 1339 minutes (15:19 CT), ten minutes past the firm's 15:10 deadline, so the
+> rules layer closed those trades instead of the arm. The corrected runs are in `AUDIT.md`:
+> ORB +5,139.74, combined +4,349.50, Monday and control unchanged. This file is kept as the
+> record of what was reported at the time; its run outputs remain in git at `efa0e08`.
+
 # Results: MNQ arms on the 2026-11-02 → 2026-12-08 sample
 
 Predeclaration: `PREDECLARATION.md` (committed as `cb0d74b`, before `prop_arms` existed).

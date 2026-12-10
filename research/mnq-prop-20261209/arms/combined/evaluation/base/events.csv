@@ -4,79 +4,69 @@ utc,kind,detail,equity
 2026-11-02T15:32:00Z,fill,"sell 1 @ 28836.250000 fee=0.620000",49897.8
 2026-11-03T15:43:00Z,day,"close balance=49897.760000 pnl=-102.240000 mll=48000.000000",49897.8
 2026-11-03T15:43:00Z,fill,"buy 1 @ 28386.000000 fee=0.620000",49897.1
-2026-11-03T21:10:00Z,flatten,"session close @ 28307.500000",49739.5
-2026-11-03T21:19:00Z,reject,"outside the allowed entry window",49739.5
-2026-11-05T15:45:00Z,day,"close balance=49739.520000 pnl=-158.240000 mll=48000.000000",49739.5
-2026-11-05T15:45:00Z,fill,"sell 1 @ 27084.500000 fee=0.620000",49738.9
-2026-11-05T21:10:00Z,flatten,"session close @ 26703.000000",50501.3
-2026-11-05T21:19:00Z,reject,"outside the allowed entry window",50501.3
-2026-11-06T17:37:00Z,threshold,"end-of-day trail: mll=48501.280000",50501.3
-2026-11-06T17:37:00Z,day,"close balance=50501.280000 pnl=761.760000 mll=48501.280000",50501.3
-2026-11-06T17:37:00Z,fill,"sell 1 @ 27035.500000 fee=0.620000",50500.7
-2026-11-06T21:10:00Z,flatten,"session close @ 27113.750000",50343.5
-2026-11-06T21:19:00Z,reject,"outside the allowed entry window",50343.5
-2026-11-09T15:30:00Z,day,"close balance=50343.540000 pnl=-157.740000 mll=48501.280000",50343.5
-2026-11-09T15:30:00Z,fill,"buy 1 @ 27835.750000 fee=0.620000",50342.9
-2026-11-09T15:52:00Z,fill,"sell 1 @ 27935.250000 fee=0.620000",50541.3
-2026-11-10T16:55:00Z,threshold,"end-of-day trail: mll=48541.300000",50541.3
-2026-11-10T16:55:00Z,day,"close balance=50541.300000 pnl=197.760000 mll=48541.300000",50541.3
-2026-11-10T16:55:00Z,fill,"sell 1 @ 27637.000000 fee=0.620000",50540.7
-2026-11-10T21:10:00Z,flatten,"session close @ 27864.250000",50085.6
-2026-11-10T21:19:00Z,reject,"outside the allowed entry window",50085.6
-2026-11-11T15:43:00Z,day,"close balance=50085.560000 pnl=-455.740000 mll=48541.300000",50085.6
-2026-11-11T15:43:00Z,fill,"buy 1 @ 28426.500000 fee=0.620000",50084.9
-2026-11-11T21:10:00Z,flatten,"session close @ 28465.000000",50161.3
-2026-11-11T21:19:00Z,reject,"outside the allowed entry window",50161.3
-2026-11-12T15:51:00Z,day,"close balance=50161.320000 pnl=75.760000 mll=48541.300000",50161.3
-2026-11-12T15:51:00Z,fill,"buy 1 @ 28403.000000 fee=0.620000",50160.7
-2026-11-12T21:10:00Z,flatten,"session close @ 28425.750000",50205.6
-2026-11-12T21:19:00Z,reject,"outside the allowed entry window",50205.6
-2026-11-13T16:05:00Z,day,"close balance=50205.580000 pnl=44.260000 mll=48541.300000",50205.6
-2026-11-13T16:05:00Z,fill,"sell 1 @ 27719.500000 fee=0.620000",50205
-2026-11-13T21:10:00Z,flatten,"session close @ 27913.250000",49816.8
-2026-11-13T21:19:00Z,reject,"outside the allowed entry window",49816.8
-2026-11-16T15:30:00Z,day,"close balance=49816.840000 pnl=-388.740000 mll=48541.300000",49816.8
-2026-11-16T15:30:00Z,fill,"buy 1 @ 27383.500000 fee=0.620000",49816.2
-2026-11-16T15:45:00Z,fill,"sell 1 @ 27483.000000 fee=0.620000",50014.6
-2026-11-17T15:30:00Z,day,"close balance=50014.600000 pnl=197.760000 mll=48541.300000",50014.6
-2026-11-17T15:30:00Z,fill,"sell 1 @ 27131.750000 fee=0.620000",50014
-2026-11-17T15:51:00Z,fill,"buy 1 @ 26694.250000 fee=0.620000",50888.4
-2026-11-18T16:20:00Z,threshold,"end-of-day trail: mll=48888.360000",50888.4
-2026-11-18T16:20:00Z,day,"close balance=50888.360000 pnl=873.760000 mll=48888.360000",50888.4
-2026-11-18T16:20:00Z,fill,"sell 1 @ 26951.500000 fee=0.620000",50887.7
-2026-11-18T21:10:00Z,flatten,"session close @ 27183.500000",50423.1
-2026-11-18T21:19:00Z,reject,"outside the allowed entry window",50423.1
-2026-11-19T15:30:00Z,day,"close balance=50423.120000 pnl=-465.240000 mll=48888.360000",50423.1
-2026-11-19T15:30:00Z,fill,"sell 1 @ 27332.000000 fee=0.620000",50422.5
-2026-11-19T21:10:00Z,flatten,"session close @ 26561.250000",51963.4
-2026-11-19T21:19:00Z,reject,"outside the allowed entry window",51963.4
-2026-11-20T15:33:00Z,threshold,"end-of-day trail: mll=49963.380000",51963.4
-2026-11-20T15:33:00Z,day,"close balance=51963.380000 pnl=1540.260000 mll=49963.380000",51963.4
-2026-11-20T15:33:00Z,fill,"sell 1 @ 25954.500000 fee=0.620000",51962.8
-2026-11-20T21:10:00Z,flatten,"session close @ 25201.750000",53467.6
-2026-11-20T21:19:00Z,reject,"outside the allowed entry window",53467.6
-2026-11-23T15:30:00Z,threshold,"end-of-day trail: mll=50000.000000",53467.6
-2026-11-23T15:30:00Z,day,"close balance=53467.640000 pnl=1504.260000 mll=50000.000000",53467.6
-2026-11-23T15:30:00Z,pass,"target=3000.000000 balance=53467.640000 days=14",53467.6
-2026-11-23T15:30:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-11-24T15:44:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-11-24T15:44:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-11-25T17:08:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-11-25T17:08:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-11-26T16:11:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-11-26T16:11:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-11-27T15:44:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-11-27T15:44:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-11-30T15:30:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-11-30T15:30:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-12-01T15:55:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-12-01T15:55:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-12-03T15:31:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-12-03T15:31:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-12-04T18:07:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-12-04T18:07:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-12-07T15:30:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-12-07T15:30:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-12-08T15:41:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
-2026-12-08T15:41:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53467.6
-2026-12-08T21:59:00Z,day,"close balance=53467.640000 pnl=0.000000 mll=50000.000000",53467.6
+2026-11-03T21:09:00Z,fill,"sell 1 @ 28307.250000 fee=0.620000",49739
+2026-11-05T15:45:00Z,day,"close balance=49739.020000 pnl=-158.740000 mll=48000.000000",49739
+2026-11-05T15:45:00Z,fill,"sell 1 @ 27084.500000 fee=0.620000",49738.4
+2026-11-05T21:09:00Z,fill,"buy 1 @ 26703.250000 fee=0.620000",50500.3
+2026-11-06T17:37:00Z,threshold,"end-of-day trail: mll=48500.280000",50500.3
+2026-11-06T17:37:00Z,day,"close balance=50500.280000 pnl=761.260000 mll=48500.280000",50500.3
+2026-11-06T17:37:00Z,fill,"sell 1 @ 27035.500000 fee=0.620000",50499.7
+2026-11-06T21:09:00Z,fill,"buy 1 @ 27114.000000 fee=0.620000",50342
+2026-11-09T15:30:00Z,day,"close balance=50342.040000 pnl=-158.240000 mll=48500.280000",50342
+2026-11-09T15:30:00Z,fill,"buy 1 @ 27835.750000 fee=0.620000",50341.4
+2026-11-09T15:52:00Z,fill,"sell 1 @ 27935.250000 fee=0.620000",50539.8
+2026-11-10T16:55:00Z,threshold,"end-of-day trail: mll=48539.800000",50539.8
+2026-11-10T16:55:00Z,day,"close balance=50539.800000 pnl=197.760000 mll=48539.800000",50539.8
+2026-11-10T16:55:00Z,fill,"sell 1 @ 27637.000000 fee=0.620000",50539.2
+2026-11-10T21:09:00Z,fill,"buy 1 @ 27864.500000 fee=0.620000",50083.6
+2026-11-11T15:43:00Z,day,"close balance=50083.560000 pnl=-456.240000 mll=48539.800000",50083.6
+2026-11-11T15:43:00Z,fill,"buy 1 @ 28426.500000 fee=0.620000",50082.9
+2026-11-11T21:09:00Z,fill,"sell 1 @ 28464.750000 fee=0.620000",50158.8
+2026-11-12T15:51:00Z,day,"close balance=50158.820000 pnl=75.260000 mll=48539.800000",50158.8
+2026-11-12T15:51:00Z,fill,"buy 1 @ 28403.000000 fee=0.620000",50158.2
+2026-11-12T21:09:00Z,fill,"sell 1 @ 28425.500000 fee=0.620000",50202.6
+2026-11-13T16:05:00Z,day,"close balance=50202.580000 pnl=43.760000 mll=48539.800000",50202.6
+2026-11-13T16:05:00Z,fill,"sell 1 @ 27719.500000 fee=0.620000",50202
+2026-11-13T21:09:00Z,fill,"buy 1 @ 27913.500000 fee=0.620000",49813.3
+2026-11-16T15:30:00Z,day,"close balance=49813.340000 pnl=-389.240000 mll=48539.800000",49813.3
+2026-11-16T15:30:00Z,fill,"buy 1 @ 27383.500000 fee=0.620000",49812.7
+2026-11-16T15:45:00Z,fill,"sell 1 @ 27483.000000 fee=0.620000",50011.1
+2026-11-17T15:30:00Z,day,"close balance=50011.100000 pnl=197.760000 mll=48539.800000",50011.1
+2026-11-17T15:30:00Z,fill,"sell 1 @ 27131.750000 fee=0.620000",50010.5
+2026-11-17T15:51:00Z,fill,"buy 1 @ 26694.250000 fee=0.620000",50884.9
+2026-11-18T16:20:00Z,threshold,"end-of-day trail: mll=48884.860000",50884.9
+2026-11-18T16:20:00Z,day,"close balance=50884.860000 pnl=873.760000 mll=48884.860000",50884.9
+2026-11-18T16:20:00Z,fill,"sell 1 @ 26951.500000 fee=0.620000",50884.2
+2026-11-18T21:09:00Z,fill,"buy 1 @ 27183.750000 fee=0.620000",50419.1
+2026-11-19T15:30:00Z,day,"close balance=50419.120000 pnl=-465.740000 mll=48884.860000",50419.1
+2026-11-19T15:30:00Z,fill,"sell 1 @ 27332.000000 fee=0.620000",50418.5
+2026-11-19T21:09:00Z,fill,"buy 1 @ 26561.500000 fee=0.620000",51958.9
+2026-11-20T15:33:00Z,threshold,"end-of-day trail: mll=49958.880000",51958.9
+2026-11-20T15:33:00Z,day,"close balance=51958.880000 pnl=1539.760000 mll=49958.880000",51958.9
+2026-11-20T15:33:00Z,fill,"sell 1 @ 25954.500000 fee=0.620000",51958.3
+2026-11-20T21:09:00Z,fill,"buy 1 @ 25202.000000 fee=0.620000",53462.6
+2026-11-23T15:30:00Z,threshold,"end-of-day trail: mll=50000.000000",53462.6
+2026-11-23T15:30:00Z,day,"close balance=53462.640000 pnl=1503.760000 mll=50000.000000",53462.6
+2026-11-23T15:30:00Z,pass,"target=3000.000000 balance=53462.640000 days=14",53462.6
+2026-11-23T15:30:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-11-24T15:44:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-11-24T15:44:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-11-25T17:08:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-11-25T17:08:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-11-26T16:11:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-11-26T16:11:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-11-27T15:44:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-11-27T15:44:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-11-30T15:30:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-11-30T15:30:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-12-01T15:55:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-12-01T15:55:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-12-03T15:31:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-12-03T15:31:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-12-04T18:07:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-12-04T18:07:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-12-07T15:30:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-12-07T15:30:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-12-08T15:41:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
+2026-12-08T15:41:00Z,reject,"account is closed for evaluation: evaluation passed (funded phase is separate and not a payout)",53462.6
+2026-12-08T21:59:00Z,day,"close balance=53462.640000 pnl=0.000000 mll=50000.000000",53462.6
