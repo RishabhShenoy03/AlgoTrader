@@ -284,6 +284,21 @@ int main(int argc, char **argv) {
             const auto sdir = dir / "sessions" / r.trade_date;
             std::filesystem::create_directories(sdir);
 
+            // Every bar's market time, the instant its close existed, the instant a process with
+            // the measured delay received it, and its source. One row per bar, so a late or
+            // missing bar is visible afterwards rather than inferred.
+            if (!replay) {
+                std::ofstream f(sdir / "bars_meta.csv");
+                f << "market_ts,bar_end_utc,receipt_utc,source,gap_from_previous_s\n";
+                std::int64_t prev = 0;
+                for (const auto &b : own) {
+                    const std::int64_t gap = prev ? b.ts - prev : 0;
+                    f << iso(b.ts) << ',' << iso(b.ts + interval) << ',' << iso(b.ts + interval + lag_s)
+                      << ",delayed_historical," << gap << '\n';
+                    prev = b.ts;
+                }
+            }
+
             // Signals: only what the process could have written at the time.
             if (!replay) {
                 std::ofstream f(sdir / "signals.csv");

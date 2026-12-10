@@ -109,7 +109,11 @@ honesty rather than pretending the price existed.
 | `orders.csv` | hypothetical order: entry level, stop, target, contracts, deadline |
 | `fills.csv` | two rows: `level_assumption` (the frozen model) and `delayed_feed` (what the delay allowed), each with gross, slip, fees, net |
 | `marks.csv` | per-bar equity through the trade (entry → exit), the source of the drawdown figure |
+| `bars_meta.csv` | every bar's market time, the instant its close existed, its receipt time (market + lag) and its source, plus the gap from the previous bar — this is where a missing or late bar shows up |
 | `outcome.json` | net, balance, threshold, session low equity, verdict, bars expected/received, `signal_decision_utc`, `decision_slip_points`, `missed_on_delayed_feed` |
+
+The per-bar `bars_meta.csv` files are gitignored (they dwarf everything else and every run
+regenerates them); one sample is kept at `dryrun/sample-bars_meta-2026-10-27.csv`.
 
 `ledger.csv` (one row per session, traded or skipped) and `state.json` (as-of, lag, counters,
 balance, threshold, verdict) sit beside `sessions/`. **Every record is labelled
@@ -138,10 +142,11 @@ prop_shadow --config configs/prop-topstep-50k.conf \
 | Combined | **53,430.68, pass 2026-11-20 21:09Z** | 54,317.54 | 18 / 29 | 1 | **yes** |
 | Control | 50,430.56 | 50,430.56 | 31 / 31 | 0 | **yes** |
 
-- **Trade-level agreement**: on the arms with no verdict (Monday, control) every trade matches
-  `prop_arms` field for field — session, entry instant, exit instant, net to the cent, **0 diffs
-  in 37 trades**. On ORB and combined the shadow stops at the verdict, so only the trades up to
-  it are comparable, and they agree.
+- **Trade-level agreement**: every paired trade matches `prop_arms` field for field — session,
+  entry instant, exit instant, net to the cent: **0 diffs in all 72 paired trades** (6 Monday +
+  17 ORB + 18 combined + 31 control). On ORB and combined the shadow stops at the verdict, so only
+  the trades up to it are paired; `prop_arms` continues to 28 and 29 trades because research mode
+  records the verdict without acting on it.
 The dry run starts four sessions earlier than the audited Nov–Dec sample (2026-10-27 vs 11-02),
 which is why its pass balance is 53,011.92 rather than the audit's 53,043.88 — same verdict date,
 different starting point, and the 17 differing-prefix trades reconcile against `prop_arms` to the
