@@ -3,7 +3,7 @@
     "2026-06-16",
     "2026-09-18"
   ],
-  "built_utc": "2026-12-10T12:09:14Z",
+  "built_utc": "2026-12-10T13:10:03Z",
   "one_min": {
     "resolution": "1min",
     "file": "bars/mnq-stitched-jun-sep-1min.csv",
@@ -45,5 +45,7 @@
       "2026-06-16",
       "2026-06-19"
     ]
-  }
+  },
+  "roll_mode": "availability",
+  "jun_last_session": "2026-06-18"
 }

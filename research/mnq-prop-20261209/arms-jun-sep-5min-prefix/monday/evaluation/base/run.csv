@@ -1,0 +1,2 @@
+arm,mode,cost,sessions_with_rows,trades,gross,slip,fees,net,worst_trade,win_rate,max_mtm_drawdown,sim_balance,sim_realised,sim_mll,verdict,reconciled,event_utc,event_equity,event_threshold,exits,skips
+monday,evaluation,base,69,13,-14.50,13.00,16.12,-43.62,-102.24,30.77,508.68,49956.38,-43.62,48095.52,"evaluating",yes,,,,flatten:1 stop:8 target:4 ,"not a Monday:56 "

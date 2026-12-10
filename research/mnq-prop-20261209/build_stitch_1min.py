@@ -27,13 +27,19 @@ UTC = dt.timezone.utc
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 EARLY_1200 = {dt.date(2026, 6, 19), dt.date(2026, 7, 3), dt.date(2026, 9, 7)}
+# availability: the Jun contract is used until its last session (2026-06-18), which is what the
+# builder did before the overlap pull existed. liquidity: the declared two-session volume rule,
+# applied to the sessions where both contracts are observable (Sep/Jun = 13.7 on 06-17 and 82.9
+# on 06-18), which moves the roll to 2026-06-17.
+ROLL_MODE = os.environ.get("ROLL_MODE", "availability")
+JUN_LAST = dt.date(2026, 6, 18) if ROLL_MODE == "availability" else dt.date(2026, 6, 16)
 WINDOW = (dt.date(2026, 6, 16), dt.date(2026, 9, 18))
 
 SOURCES = {
     "1min": {
         "jun": os.path.join(ROOT, "probe-jun2026-1min", "bars.csv"),
         "sep": [os.path.join(ROOT, f"probe-sep2026-1min-{c}", "bars.csv")
-                for c in ("a", "b", "jul22", "c")],
+                for c in ("jun", "a", "b", "jul22", "c")],
     },
     "5min": {
         "jun": os.path.join(ROOT, "probe-jun2026-5min", "bars.csv"),
@@ -72,10 +78,12 @@ def load_rows(paths):
 
 def build(resolution, step_minutes):
     src = SOURCES[resolution]
+    # Keyed by CONTRACT and session: the same session can exist in two contracts, and the roll
+    # decides which one is used. Merging by date alone silently kept whichever loaded first.
     by_day = defaultdict(list)
-    for rows in ([load_rows([src["jun"]])] + [load_rows(src["sep"])]):
-        for r in rows:
-            by_day[trade_date(parse(r["date"]))].append(r)
+    for name, paths in (("jun", [src["jun"]]), ("sep", src["sep"])):
+        for r in load_rows(paths):
+            by_day[(name, trade_date(parse(r["date"])))].append(r)
 
     sessions, provenance = [], []
     d = WINDOW[0]
@@ -86,10 +94,10 @@ def build(resolution, step_minutes):
 
     out_rows = []
     for d in sessions:
-        contract = "jun" if d <= dt.date(2026, 6, 18) else "sep"
+        contract = "jun" if d <= JUN_LAST else "sep"
         # Chunked pulls overlap at their boundaries; keep one bar per timestamp.
         seen, uniq = set(), []
-        for r in sorted(by_day.get(d, []), key=lambda r: r["date"]):
+        for r in sorted(by_day.get((contract, d), []), key=lambda r: r["date"]):
             if r["date"] in seen:
                 continue
             seen.add(r["date"])
@@ -102,7 +110,8 @@ def build(resolution, step_minutes):
                            "early_close": d in EARLY_1200})
         out_rows.extend(rows)
 
-    path = os.path.join(ROOT, "bars", f"mnq-stitched-jun-sep-{resolution}.csv")
+    suffix = "" if ROLL_MODE == "availability" else "-liq"
+    path = os.path.join(ROOT, "bars", f"mnq-stitched-jun-sep-{resolution}{suffix}.csv")
     with open(path, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["timestamp", "open", "high", "low", "close"])
@@ -146,7 +155,10 @@ def main():
     report = {"window": [str(WINDOW[0]), str(WINDOW[1])], "built_utc": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
     report["one_min"] = build("1min", 1)
     report["five_min"] = build("5min", 5)
-    with open(os.path.join(ROOT, "stitch-jun-sep-manifest.json"), "w") as f:
+    report["roll_mode"] = ROLL_MODE
+    report["jun_last_session"] = str(JUN_LAST)
+    out = "stitch-jun-sep-manifest.json" if ROLL_MODE == "availability" else "stitch-jun-sep-manifest-liq.json"
+    with open(os.path.join(ROOT, out), "w") as f:
         json.dump(report, f, indent=2)
     print(json.dumps({k: (v if k != "one_min" and k != "five_min" else
                          {kk: v[kk] for kk in ("rows", "sessions_complete", "sessions_missing",

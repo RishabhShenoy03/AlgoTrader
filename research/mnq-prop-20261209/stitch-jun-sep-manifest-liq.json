@@ -1,0 +1,51 @@
+{
+  "window": [
+    "2026-06-16",
+    "2026-09-18"
+  ],
+  "built_utc": "2026-12-10T13:10:05Z",
+  "one_min": {
+    "resolution": "1min",
+    "file": "bars/mnq-stitched-jun-sep-1min-liq.csv",
+    "rows": 94500,
+    "sha256": "1d88fb263738342e85e2327077cf948cdfc1677d0c45190dd5f71a6a749416e1",
+    "first": "2026-06-15T22:00:00Z",
+    "last": "2026-09-18T20:59:00Z",
+    "sessions_declared": 69,
+    "sessions_complete": 69,
+    "sessions_partial": [],
+    "sessions_missing": [],
+    "missing_minutes_total": 0,
+    "contracts": {
+      "jun": 770561201,
+      "sep": 793356225
+    },
+    "seams": [
+      "2026-06-16",
+      "2026-06-17"
+    ]
+  },
+  "five_min": {
+    "resolution": "5min",
+    "file": "bars/mnq-stitched-jun-sep-5min-liq.csv",
+    "rows": 18900,
+    "sha256": "c47501de79ff3243b6f92f256eba7b7db2af984fdc1ab8ca0d5e9731d443a4d2",
+    "first": "2026-06-15T22:00:00Z",
+    "last": "2026-09-18T20:55:00Z",
+    "sessions_declared": 69,
+    "sessions_complete": 69,
+    "sessions_partial": [],
+    "sessions_missing": [],
+    "missing_minutes_total": 0,
+    "contracts": {
+      "jun": 770561201,
+      "sep": 793356225
+    },
+    "seams": [
+      "2026-06-16",
+      "2026-06-17"
+    ]
+  },
+  "roll_mode": "liquidity",
+  "jun_last_session": "2026-06-16"
+}

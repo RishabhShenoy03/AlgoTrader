@@ -51,6 +51,9 @@ def main():
                 "verification.json", "verification.md", "contracts.csv", "requests.csv",
                 "verify_mnq.py", "prepare_prop_input.py", "README.md",
                 "PREDECLARATION.md", "RESULTS.md", "AUDIT.md", "ONE_MINUTE.md", "comparison.md",
+                "AUDIT-303d2fb.md", "FROZEN.md",
+                "bars/mnq-stitched-jun-sep-1min-liq.csv", "bars/mnq-stitched-jun-sep-5min-liq.csv",
+                "stitch-jun-sep-manifest-liq.json",
                 "build_stitch_1min.py", "compare_resolutions.py", "stitch-jun-sep-manifest.json",
                 "bars/mnq-stitched-jun-sep-1min.csv", "bars/mnq-stitched-jun-sep-5min.csv",
                 "schedule/stitched-jun-sep-sessions.csv",
@@ -91,7 +94,8 @@ def main():
         "arms": sorted(os.path.relpath(os.path.join(dp, f), ROOT)
                        for root in ("arms", "arms-jun-oct", "arms-policy", "arms-jun-oct-policy",
                      "arms-jun-sep-1min", "arms-jun-sep-5min", "arms-jun-sep-policy",
-                     "arms-jun-oct-preserved", "arms-novdec-rerun")
+                     "arms-jun-oct-preserved", "arms-novdec-rerun", "arms-jun-sep-liq-1min",
+                     "arms-jun-sep-liq-5min", "arms-jun-sep-1min-prefix", "arms-jun-sep-5min-prefix")
                        for dp, _, fs in os.walk(os.path.join(ROOT, root))
                        for f in fs if f.endswith(".csv")),
         "exchange_schedule": {

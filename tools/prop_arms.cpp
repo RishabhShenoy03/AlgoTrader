@@ -280,7 +280,22 @@ int main(int argc, char **argv) {
 
             bool liquidated = false;
             bool exit_applied = false;
+            std::int64_t liq_ts = 0;
+            // The threshold applies "at any point during the trading day, including on unrealized
+            // P&L", so the entry bar's adverse extreme is checked too. Skipping it made a 5-minute
+            // run blind to an extreme that a 1-minute run sees as the next bar.
+            for (const auto &b : own)
+                if (b.ts == leg.entry_ts) {
+                    sim.extremes(b.ts, b.high, b.low);
+                    if (sim.status().position == 0) {
+                        liquidated = true;
+                        liq_ts = b.ts;
+                    }
+                    break;
+                }
             for (const auto &b : own) {
+                if (liquidated)
+                    break;
                 if (b.ts <= leg.entry_ts)
                     continue;
                 if (b.ts > leg.exit_ts)
@@ -291,6 +306,7 @@ int main(int argc, char **argv) {
                 peak = std::max(peak, mid.equity);
                 max_dd = std::max(max_dd, peak - mid.equity);
                 if (mid.position == 0) { // the firm liquidated inside this bar
+                    liq_ts = b.ts;
                     if (std::getenv("PROP_ARMS_DEBUG"))
                         std::fprintf(stderr, "  flat-before-exit %s at %s pos=0 (planned exit %s)\n",
                                      r.trade_date.c_str(), iso(b.ts).c_str(), iso(leg.exit_ts).c_str());
@@ -329,7 +345,8 @@ int main(int argc, char **argv) {
                 std::fprintf(stderr, "dbg %s %s entry=%.2f exit=%.2f net=%.2f sim_real=%.2f pos=%d\n",
                              r.trade_date.c_str(), leg.is_long ? "long" : "short", entry_fill, exit_fill, net,
                              sim.status().realised, sim.status().position);
-            trades.push_back({r.trade_date, iso(leg.entry_ts), iso(leg.exit_ts), reason, leg.is_long,
+            const std::int64_t reported_exit = liquidated ? liq_ts : leg.exit_ts;
+            trades.push_back({r.trade_date, iso(leg.entry_ts), iso(reported_exit), reason, leg.is_long,
                               leg.entry_ref, entry_fill, leg.stop, leg.target, leg.exit_ref, exit_price,
                               gross_rep, slip_rep, fees_rep, sim_delta});
             // End the trading day at the firm's 15:10 CT cutoff (the arm exits at 15:09), so the
