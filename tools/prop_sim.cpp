@@ -161,6 +161,7 @@ int main(int argc, char **argv) {
             bool active{};
             bool is_long{};
             double entry{}, stop{}, target{};
+            std::int64_t entry_ts{};
         } pos;
 
         for (const auto &b : bars) {
@@ -213,10 +214,12 @@ int main(int argc, char **argv) {
                     if (broke_up) {
                         // Gap through the level fills at the open, not at the level.
                         pos.entry = std::max(range_high, b.open) + slip;
+                    pos.entry_ts = b.ts;
                         pos.stop = range_low;
                         pos.target = pos.entry + target_r * (pos.entry - pos.stop);
                     } else {
                         pos.entry = std::min(range_low, b.open) - slip;
+                        pos.entry_ts = b.ts;
                         pos.stop = range_high;
                         pos.target = pos.entry - target_r * (pos.stop - pos.entry);
                     }
@@ -251,7 +254,7 @@ int main(int argc, char **argv) {
                         sim.fill(b.ts, false, contracts, std::min(pos.stop, b.open) - slip);
                         pos = {};
                         ++summary.stop_exits;
-                    } else if (b.high >= pos.target) {
+                    } else if (b.ts != pos.entry_ts && b.high >= pos.target) {
                         sim.fill(b.ts, false, contracts, std::max(pos.target, b.open));
                         pos = {};
                         ++summary.target_exits;
@@ -261,7 +264,7 @@ int main(int argc, char **argv) {
                         sim.fill(b.ts, true, contracts, std::max(pos.stop, b.open) + slip);
                         pos = {};
                         ++summary.stop_exits;
-                    } else if (b.low <= pos.target) {
+                    } else if (b.ts != pos.entry_ts && b.low <= pos.target) {
                         sim.fill(b.ts, true, contracts, std::min(pos.target, b.open));
                         pos = {};
                         ++summary.target_exits;

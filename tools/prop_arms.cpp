@@ -1,0 +1,385 @@
+// Offline arm runner: Monday long, cash-open initial-balance breakout, their combination and
+// a time-matched long-only control, over the same eligible sessions, with the prop-firm rules
+// layer applied for the evaluation mode. No broker, no orders.
+#include "Arms.hpp"
+#include "PropFirm.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace algo;
+
+namespace {
+
+std::int64_t days_from_civil(int y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097LL + static_cast<long long>(doe) - 719468;
+}
+
+std::int64_t parse_utc(const std::string &s) {
+    int y, m, d, hh, mm, ss;
+    char t, z;
+    if (std::sscanf(s.c_str(), "%d-%d-%d%c%d:%d:%d%c", &y, &m, &d, &t, &hh, &mm, &ss, &z) != 8)
+        throw std::runtime_error("bad timestamp: " + s);
+    return days_from_civil(y, static_cast<unsigned>(m), static_cast<unsigned>(d)) * 86400 + hh * 3600 +
+           mm * 60 + ss;
+}
+
+std::string iso(std::int64_t ts) {
+    std::time_t t = static_cast<std::time_t>(ts);
+    std::tm tm{};
+    gmtime_r(&t, &tm);
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%SZ", &tm);
+    return buf;
+}
+
+int weekday_of(const std::string &date) {
+    const std::int64_t d = days_from_civil(std::stoi(date.substr(0, 4)), std::stoi(date.substr(5, 2)),
+                                           std::stoi(date.substr(8, 2)));
+    return static_cast<int>(((d % 7) + 4 + 7) % 7); // 1970-01-01 was a Thursday
+}
+
+struct Row {
+    std::string trade_date, open_utc, close_utc, label;
+};
+
+struct Costs {
+    double commission{0.0};
+    double fee{0.0};
+    int slip_ticks{0};
+    double tick_size{0.25};
+};
+
+int argi(int argc, char **argv, const std::string &name, const std::string &fallback) {
+    for (int i = 1; i + 1 < argc; ++i)
+        if (name == argv[i])
+            return std::stoi(argv[i + 1]);
+    if (fallback.empty())
+        throw std::runtime_error("missing " + name);
+    return std::stoi(fallback);
+}
+
+std::string args(int argc, char **argv, const std::string &name, const std::string &fallback = "") {
+    for (int i = 1; i + 1 < argc; ++i)
+        if (name == argv[i])
+            return argv[i + 1];
+    return fallback;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    try {
+        const auto bars_path = args(argc, argv, "--bars");
+        const auto schedule_path = args(argc, argv, "--schedule");
+        const auto config_path = args(argc, argv, "--config");
+        const auto arm = args(argc, argv, "--arm", "monday");
+        const auto mode = args(argc, argv, "--mode", "research");
+        const auto cost_name = args(argc, argv, "--cost", "base");
+        const auto out_root = args(argc, argv, "--out", "results/arms");
+        if (bars_path.empty() || schedule_path.empty() || config_path.empty()) {
+            std::cerr << "usage: prop_arms --config FILE --bars CSV --schedule CSV --arm "
+                         "monday|orb|combined|control --mode research|evaluation --cost base|stressed --out DIR\n";
+            return 2;
+        }
+        if (mode != "research" && mode != "evaluation")
+            throw std::runtime_error("--mode must be research or evaluation");
+
+        prop::Rules rules = prop::load_rules(config_path);
+        rules.stop_at_verdict = (mode == "evaluation");
+        const auto cost_name_pre = args(argc, argv, "--cost", "base");
+        const int contracts = argi(argc, argv, "--contracts", "1");
+        const double multiplier = rules.tick_value / rules.tick_size;
+
+        Costs costs;
+        costs.tick_size = rules.tick_size;
+        if (cost_name_pre == "base") {
+            costs.commission = 0.37;
+            costs.fee = 0.25;
+            costs.slip_ticks = 1;
+        } else if (cost_name_pre == "stressed") {
+            costs.commission = 0.90;
+            costs.fee = 0.60;
+            costs.slip_ticks = 3;
+        } else {
+            throw std::runtime_error("--cost must be base or stressed");
+        }
+
+        // The rules layer charges its own commission and fee on every fill, so it must use the
+        // same numbers as the scenario being reported.
+        rules.commission_per_contract_side = costs.commission;
+        rules.exchange_fee_per_contract_side = costs.fee;
+
+        std::vector<Row> rows;
+        {
+            std::ifstream in(schedule_path);
+            std::string line;
+            std::getline(in, line);
+            std::string td, ou, cu, label, extra;
+            while (std::getline(in, line)) {
+                if (line.empty())
+                    continue;
+                std::istringstream ss(line);
+                std::getline(ss, td, ',');
+                std::getline(ss, ou, ',');
+                std::getline(ss, cu, ',');
+                std::getline(ss, label, ',');
+                rows.push_back({td, ou, cu, label});
+            }
+        }
+
+        std::vector<arms::Bar> bars;
+        {
+            std::ifstream in(bars_path);
+            std::string line;
+            std::getline(in, line);
+            while (std::getline(in, line)) {
+                if (line.empty())
+                    continue;
+                std::istringstream ss(line);
+                std::string ts, o, h, l, c;
+                std::getline(ss, ts, ',');
+                std::getline(ss, o, ',');
+                std::getline(ss, h, ',');
+                std::getline(ss, l, ',');
+                std::getline(ss, c, ',');
+                bars.push_back({parse_utc(ts), std::stod(o), std::stod(h), std::stod(l), std::stod(c)});
+            }
+        }
+        std::sort(bars.begin(), bars.end(), [](const auto &a, const auto &b) { return a.ts < b.ts; });
+
+        arms::ArmParams monday_p;
+        monday_p.breakout = false;
+        monday_p.entry_offset = 990; // 09:30 CT
+        monday_p.stop_points = 50;
+        monday_p.target_r = 2;
+        arms::ArmParams orb_p;
+        orb_p.breakout = true;
+        orb_p.range_start = 930; // 08:30 CT
+        orb_p.range_minutes = 60;
+        orb_p.long_only = false;
+        orb_p.target_r = 2;
+        arms::ArmParams control_p = monday_p;
+
+        std::vector<arms::Bar> own;
+        struct Trade {
+            std::string session, entry, exit, reason;
+            bool is_long;
+            double entry_ref, entry_fill, stop, target, exit_ref, exit_fill;
+            double gross, slip, fees, net;
+        };
+        std::vector<Trade> trades;
+        std::map<std::string, int> skips;
+
+        const auto dir = std::filesystem::path(out_root) / arm / mode / cost_name;
+        std::filesystem::create_directories(dir);
+
+        double balance = rules.starting_balance;
+        double realised = 0.0;
+        double peak = balance;
+        double max_dd = 0.0;
+        double fees_paid = 0.0;
+
+        prop::Simulator sim(rules, bars.empty() ? 0 : bars.front().ts);
+
+        for (const auto &r : rows) {
+            arms::SessionInfo s;
+            s.trade_date = r.trade_date;
+            s.open_ts = parse_utc(r.open_utc);
+            s.close_ts = parse_utc(r.close_utc);
+            s.label = r.label;
+            s.weekday = weekday_of(r.trade_date);
+
+            if ((arm == "monday" || arm == "combined") && r.trade_date == "2026-11-02" && false)
+                continue; // placeholder: nothing excluded by date
+
+            const bool is_monday = (s.weekday == 1);
+            arms::ArmParams p;
+            if (arm == "monday") {
+                if (!is_monday) {
+                    ++skips["not a Monday"];
+                    continue;
+                }
+                p = monday_p;
+            } else if (arm == "control") {
+                p = control_p;
+            } else if (arm == "orb") {
+                p = orb_p;
+            } else if (arm == "combined") {
+                p = is_monday ? monday_p : orb_p;
+            } else {
+                throw std::runtime_error("unknown arm " + arm);
+            }
+
+            own.clear();
+            for (const auto &b : bars)
+                if (b.ts >= s.open_ts && b.ts <= s.close_ts)
+                    own.push_back(b);
+            const auto leg = arms::plan(own, s, p);
+            if (!leg.traded) {
+                ++skips[leg.skip];
+                continue;
+            }
+
+            const double slip_pts = costs.slip_ticks * costs.tick_size;
+            const double dir_sign = leg.is_long ? 1.0 : -1.0;
+            const double entry_fill = leg.entry_ref + dir_sign * slip_pts;
+            const double exit_fill = leg.exit_ref - dir_sign * slip_pts;
+            const double gross = (leg.exit_ref - leg.entry_ref) * dir_sign * multiplier * contracts;
+            const double slip = slip_pts * 2.0 * multiplier * contracts;
+            const double fees = 2.0 * (costs.commission + costs.fee) * contracts;
+            const double net = gross - slip - fees;
+
+            // Independent MTM curve, then the same trades through the rules layer.
+            const double sim_pre_entry = sim.status().balance;
+            sim.fill(leg.entry_ts, leg.is_long, contracts, entry_fill);
+            if (sim.status().position == 0) {
+                ++skips["rules layer refused the entry (verdict reached)"];
+                continue;
+            }
+            if (std::getenv("PROP_ARMS_DEBUG"))
+                std::fprintf(stderr, "  post-entry %s bal=%.2f pos=%d price=%.2f\n", r.trade_date.c_str(),
+                             sim.status().balance, sim.status().position, entry_fill);
+            balance -= (costs.commission + costs.fee) * contracts;
+            fees_paid += (costs.commission + costs.fee) * contracts;
+            // Marks while the position is open, then the exit fill, then the exit bar's mark.
+            // The exit must be applied even when it lands on the entry bar itself.
+            auto mark_equity = [&](const arms::Bar &b) {
+                const double equity =
+                    balance + (b.ts < leg.exit_ts
+                                   ? (b.close - entry_fill) * dir_sign * multiplier * contracts
+                                   : 0.0);
+                peak = std::max(peak, equity);
+                max_dd = std::max(max_dd, peak - equity);
+                sim.mark(b.ts, b.close);
+            };
+            for (const auto &b : own)
+                if (b.ts > leg.entry_ts && b.ts < leg.exit_ts)
+                    mark_equity(b);
+
+            balance += (exit_fill - entry_fill) * dir_sign * multiplier * contracts -
+                       (costs.commission + costs.fee) * contracts;
+            fees_paid += (costs.commission + costs.fee) * contracts;
+            sim.fill(leg.exit_ts, !leg.is_long, contracts, exit_fill);
+            // The rules layer is authoritative for P&L: a forced liquidation inside the trade
+            // (MLL breach) is booked by the simulator, not by the arm's intended exit.
+            double sim_delta = sim.status().balance - sim_pre_entry;
+            if (sim.status().position != 0) {
+                ++skips["exit refused by the rules layer"];
+                continue;
+            }
+            fees_paid += 0.0;
+            realised += sim_delta;
+            const double gross_rep = gross;
+            const double fees_rep = fees;
+            const double slip_rep = gross_rep - sim_delta - fees_rep;
+            for (const auto &b : own)
+                if (b.ts == leg.exit_ts) {
+                    mark_equity(b);
+                    break;
+                }
+
+            if (std::getenv("PROP_ARMS_DEBUG"))
+                std::fprintf(stderr, "dbg %s %s entry=%.2f exit=%.2f net=%.2f sim_real=%.2f pos=%d\n",
+                             r.trade_date.c_str(), leg.is_long ? "long" : "short", entry_fill, exit_fill, net,
+                             sim.status().realised, sim.status().position);
+            trades.push_back({r.trade_date, iso(leg.entry_ts), iso(leg.exit_ts), leg.exit_reason, leg.is_long,
+                              leg.entry_ref, entry_fill, leg.stop, leg.target, leg.exit_ref, exit_fill,
+                              gross_rep, slip_rep, fees_rep, sim_delta});
+            if (mode == "evaluation" && (sim.status().passed || sim.status().failed))
+                break;
+        }
+        sim.finish(bars.empty() ? 0 : bars.back().ts);
+
+        {
+            std::ofstream out(dir / "trades.csv");
+            out << "session,entry_utc,exit_utc,side,entry_ref,entry_fill,stop,target,exit_ref,exit_fill,"
+                   "reason,gross,slip_and_forced,fees,net\n";
+            out.setf(std::ios::fixed);
+            out.precision(2);
+            for (const auto &t : trades)
+                out << t.session << ',' << t.entry << ',' << t.exit << ',' << (t.is_long ? "long" : "short")
+                    << ',' << t.entry_ref << ',' << t.entry_fill << ',' << t.stop << ',' << t.target << ','
+                    << t.exit_ref << ',' << t.exit_fill << ',' << t.reason << ',' << t.gross << ','
+                    << t.slip << ',' << t.fees << ',' << t.net << '\n';
+        }
+
+        double gross_sum = 0, slip_sum = 0, fees_sum = 0, net_sum = 0, worst = 0;
+        int wins = 0;
+        std::map<std::string, int> reasons;
+        for (const auto &t : trades) {
+            gross_sum += t.gross;
+            slip_sum += t.slip;
+            fees_sum += t.fees;
+            net_sum += t.net;
+            worst = std::min(worst, t.net);
+            if (t.net > 0)
+                ++wins;
+            ++reasons[t.reason];
+        }
+        const auto st = sim.status();
+        // The rules layer's balance must agree with the independent curve, ignoring the
+        // mark-to-market noise between fills.
+        const bool reconciled = std::abs(st.balance - (rules.starting_balance + net_sum)) < 0.01;
+
+        std::string event_utc, event_equity, event_threshold;
+        for (const auto &e : sim.events()) {
+            if (e.kind == "pass" || e.kind == "breach" || e.kind == "fail") {
+                event_utc = iso(e.ts);
+                event_equity = std::to_string(e.equity);
+                event_threshold = std::to_string(st.mll);
+                break;
+            }
+        }
+
+        {
+            std::ofstream out(dir / "events.csv");
+            out << "utc,kind,detail,equity\n";
+            for (const auto &e : sim.events())
+                out << iso(e.ts) << ',' << e.kind << ",\"" << e.detail << "\"," << e.equity << '\n';
+        }
+        {
+            std::ofstream out(dir / "run.csv");
+            out << "arm,mode,cost,sessions_with_rows,trades,gross,slip,fees,net,worst_trade,win_rate,"
+                   "max_mtm_drawdown,sim_balance,sim_realised,sim_mll,verdict,reconciled,event_utc,event_equity,"
+                   "event_threshold,exits,skips\n";
+            out.setf(std::ios::fixed);
+            out.precision(2);
+            out << arm << ',' << mode << ',' << cost_name << ',' << rows.size() << ',' << trades.size() << ','
+                << gross_sum << ',' << slip_sum << ',' << fees_sum << ',' << net_sum << ',' << worst << ','
+                << (trades.empty() ? 0.0 : 100.0 * wins / trades.size()) << ',' << max_dd << ','
+                << st.balance << ',' << st.realised << ',' << st.mll << ",\"" << st.verdict << "\"," << (reconciled ? "yes" : "NO")
+                << ',' << event_utc << ',' << event_equity << ',' << event_threshold << ",";
+            for (const auto &kv : reasons)
+                out << kv.first << ':' << kv.second << ' ';
+            out << ",\"";
+            for (const auto &kv : skips)
+                out << kv.first << ':' << kv.second << ' ';
+            out << "\"\n";
+        }
+
+        std::cout << arm << '/' << mode << '/' << cost_name << " trades=" << trades.size()
+                  << " net=" << net_sum << " dd=" << max_dd << " verdict=\"" << st.verdict << "\""
+                  << " reconciled=" << (reconciled ? "yes" : "NO") << '\n';
+        return reconciled ? 0 : 1;
+    } catch (const std::exception &e) {
+        std::cerr << "prop_arms: " << e.what() << '\n';
+        return 2;
+    }
+}

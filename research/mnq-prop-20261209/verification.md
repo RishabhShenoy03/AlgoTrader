@@ -1,6 +1,6 @@
 # MNQ data verification
 
-Generated 2026-12-10T10:45:28Z by `verify_mnq.py`.
+Generated 2026-12-10T10:57:41Z by `verify_mnq.py`.
 
 ## 1-minute sample
 

@@ -313,7 +313,7 @@ def main():
     # Session schedule artifact, independent of the bars.
     os.makedirs(os.path.join(ROOT, "schedule"), exist_ok=True)
     with open(os.path.join(ROOT, "schedule", "cme-equity-index-sessions.csv"), "w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["trade_date", "open_utc", "close_utc", "label", "expected_1min_bars", "expected_5min_bars"])
         for d in sorted(report["one_min"]["sessions"]):
             date = dt.date.fromisoformat(d)

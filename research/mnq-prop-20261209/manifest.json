@@ -1,4 +1,54 @@
 {
+  "arms": [
+    "arms/combined/evaluation/base/events.csv",
+    "arms/combined/evaluation/base/run.csv",
+    "arms/combined/evaluation/base/trades.csv",
+    "arms/combined/evaluation/stressed/events.csv",
+    "arms/combined/evaluation/stressed/run.csv",
+    "arms/combined/evaluation/stressed/trades.csv",
+    "arms/combined/research/base/events.csv",
+    "arms/combined/research/base/run.csv",
+    "arms/combined/research/base/trades.csv",
+    "arms/combined/research/stressed/events.csv",
+    "arms/combined/research/stressed/run.csv",
+    "arms/combined/research/stressed/trades.csv",
+    "arms/control/evaluation/base/events.csv",
+    "arms/control/evaluation/base/run.csv",
+    "arms/control/evaluation/base/trades.csv",
+    "arms/control/evaluation/stressed/events.csv",
+    "arms/control/evaluation/stressed/run.csv",
+    "arms/control/evaluation/stressed/trades.csv",
+    "arms/control/research/base/events.csv",
+    "arms/control/research/base/run.csv",
+    "arms/control/research/base/trades.csv",
+    "arms/control/research/stressed/events.csv",
+    "arms/control/research/stressed/run.csv",
+    "arms/control/research/stressed/trades.csv",
+    "arms/monday/evaluation/base/events.csv",
+    "arms/monday/evaluation/base/run.csv",
+    "arms/monday/evaluation/base/trades.csv",
+    "arms/monday/evaluation/stressed/events.csv",
+    "arms/monday/evaluation/stressed/run.csv",
+    "arms/monday/evaluation/stressed/trades.csv",
+    "arms/monday/research/base/events.csv",
+    "arms/monday/research/base/run.csv",
+    "arms/monday/research/base/trades.csv",
+    "arms/monday/research/stressed/events.csv",
+    "arms/monday/research/stressed/run.csv",
+    "arms/monday/research/stressed/trades.csv",
+    "arms/orb/evaluation/base/events.csv",
+    "arms/orb/evaluation/base/run.csv",
+    "arms/orb/evaluation/base/trades.csv",
+    "arms/orb/evaluation/stressed/events.csv",
+    "arms/orb/evaluation/stressed/run.csv",
+    "arms/orb/evaluation/stressed/trades.csv",
+    "arms/orb/research/base/events.csv",
+    "arms/orb/research/base/run.csv",
+    "arms/orb/research/base/trades.csv",
+    "arms/orb/research/stressed/events.csv",
+    "arms/orb/research/stressed/run.csv",
+    "arms/orb/research/stressed/trades.csv"
+  ],
   "assumptions": {
     "commission_per_side": 0.37,
     "cost_note": "costs are assumptions for the prop_sim run, not an IBKR commission schedule",
@@ -132,12 +182,12 @@
     {
       "bytes": 30044,
       "path": "verification.json",
-      "sha256": "1158041c9d5e036fb3433a6b6c9233cb5f5142d77be28f8989b526f62c1ac55e"
+      "sha256": "0d089dc1ab50c228269847f060abb3320ba225973e59cab5127c62a9b3126cb5"
     },
     {
       "bytes": 4611,
       "path": "verification.md",
-      "sha256": "231ce41801270696caf5f0d096d40c8dcab40e121de24ff1accf533b57725c0d"
+      "sha256": "4dc5e080fd2916f61942dcc151b87be55db6b83d59f82c13ffa8be4ed5011b44"
     },
     {
       "bytes": 791,
@@ -150,9 +200,9 @@
       "sha256": "4073aeb7fd0908378277842704ff4b2019104929e4e06c4380572e7dd0580a98"
     },
     {
-      "bytes": 14380,
+      "bytes": 14401,
       "path": "verify_mnq.py",
-      "sha256": "bbb981494473551df55e373694fa03cf9abe875ab94e4f69e4ced900491a9688"
+      "sha256": "c7f93dc4ccc244df1684f532db1b26b6f74e90dfa6653ffd1f45c146bffc5dfa"
     },
     {
       "bytes": 1948,
@@ -160,9 +210,19 @@
       "sha256": "9f016c052b8b9912ddd352c5de9aa1e4ac2c0b072dc07d584ffe262c859b74a2"
     },
     {
-      "bytes": 9605,
+      "bytes": 10433,
       "path": "README.md",
-      "sha256": "dc3f664c7332d4eafd6bd83194395ac9a25f944305c55ea367026bec8074180a"
+      "sha256": "7faa62c8b9a1e61981eda7ba83beaf1adfdc2a07ddf5bf2c1e441fbdf7829081"
+    },
+    {
+      "bytes": 6051,
+      "path": "PREDECLARATION.md",
+      "sha256": "81ae64e28251007d04762f4658752638aee9adda28376ce064a717289275394e"
+    },
+    {
+      "bytes": 14584,
+      "path": "RESULTS.md",
+      "sha256": "8aacf37561699e41715b555397660ae5b4d941a0aaf7bc8dac2c75ab56374c6d"
     },
     {
       "bytes": 1977414,
@@ -170,12 +230,20 @@
       "sha256": "dacf3018fa81eaabd3f46b62720e315803f58bb4bdcd737e091c3bd1c110e0e1"
     },
     {
-      "bytes": 2302,
+      "bytes": 2270,
       "path": "schedule/cme-equity-index-sessions.csv",
-      "sha256": "26c28452c84a49e930ce1fb2a1f7a5066dd9ada72e7cc3c2554cc00811ff4738"
+      "sha256": "8ff57b16e08df7f7d9b17cf4ce1b679057b5deb1a90fd69ab7f8bba65a85326e"
+    },
+    {
+      "bars": 35088,
+      "bytes": 2029440,
+      "first_utc": "2026-06-11T22:15:00Z",
+      "last_utc": "2026-12-08T21:55:00Z",
+      "path": "probe-5min-front-6m/bars.csv",
+      "sha256": "96095512af1a7dc48a76f02a4c1812436886d6d527ca7ccd74b1e8552fd35a2d"
     }
   ],
-  "generated_utc": "2026-12-10T10:48:31Z",
+  "generated_utc": "2026-12-10T11:04:12Z",
   "limitations": [
     "Every series is a single contract. There is no continuous front-month series and no roll handling.",
     "The Dec-2026 contract expires 2026-12-18; data after that needs the Mar-2027 series, so any replay crossing the roll must stitch two contracts and record the seam.",
@@ -263,6 +331,14 @@
       "last_utc": "2026-12-08T21:55:00Z",
       "path": "probe-5min-front/bars.csv",
       "sha256": "9710a59d59c25a0b53452169f112f937788fd546544a4ef325cdf813edabb9b0"
+    },
+    {
+      "bars": 35088,
+      "bytes": 2029440,
+      "first_utc": "2026-06-11T22:15:00Z",
+      "last_utc": "2026-12-08T21:55:00Z",
+      "path": "probe-5min-front-6m/bars.csv",
+      "sha256": "96095512af1a7dc48a76f02a4c1812436886d6d527ca7ccd74b1e8552fd35a2d"
     }
   ],
   "purpose": "MNQ historical sample for a prop-firm rule replay; read-only, no orders",

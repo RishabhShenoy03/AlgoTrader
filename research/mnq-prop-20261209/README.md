@@ -10,7 +10,7 @@ were not touched.
 | --- | --- |
 | `contracts.csv` | Five MNQ contracts resolved through IBKR `reqContractDetails` (con_id, expiry, multiplier, tick, exchange) |
 | `requests.csv` | Every historical request: bar size, duration, end time, RTH flag, result, bars, outcome |
-| `bars/mnq-2026-12-1min-raw.csv` | **Primary sample**: Dec-2026 front month, 1-minute TRADES bars, 42,315 bars, 2026-10-26 22:00Z → 2026-12-08 21:59Z |
+| `bars/mnq-2026-12-1min-raw.csv` | **Primary sample**: Dec-2026 front month, 1-minute TRADES bars, 42,315 bars over **31 trade-date buckets** (30 complete), 2026-10-26 22:00Z → 2026-12-08 21:59Z |
 | `bars/mnq-2026-12-5min-raw.csv` | Dec-2026 front month, 5-minute bars, 17,571 bars, 2026-09-09 → 2026-12-08 |
 | `schedule/cme-equity-index-sessions.csv` | Expected session bounds per trade date, built from CME rules, not from the bars |
 | `verification.md` / `verification.json` | Session-by-session reconciliation against that schedule, duplicates, gaps, cross-check, liquidity |
@@ -72,7 +72,7 @@ from the bars — then compared with what IBKR returned.
 | Missing minutes vs CME schedule | **0** |
 | Bars outside a session | **0** |
 | Bars on a weekend | **0** |
-| Sessions verified | 30 (Oct 27 – Dec 8) |
+| Sessions verified | 31 (Oct 27 – Dec 8; 30 complete, first clipped) |
 | 1-min aggregated vs IBKR 5-min OHLC | 8,463 overlapping buckets, **0 mismatches** |
 | Thanksgiving (Thu 2026-11-26) | 1,140 bars, last 17:59Z = 12:00 CT halt ✓ |
 | Day after (Fri 2026-11-27) | 1,155 bars, last 18:14Z = 12:15 CT early close ✓ |
@@ -101,15 +101,17 @@ same window.
   --range-start-minutes 930 --ignore-verdict yes --out /tmp/arm-rth
 ```
 
-Measured on the 22 CST sessions (Nov 2 – Dec 8), 1 micro contract, assumed costs
-($0.62/side, 1 tick slippage):
+Measured on the **27 CST trade dates** (Nov 2 – Dec 8; 26 complete plus a partial Nov 2), 1 micro
+contract, assumed costs ($0.62/side, 1 tick slippage). An earlier version of this file said 22 —
+that was a mis-count, corrected in `RESULTS.md` §1 together with the register of included and
+excluded dates:
 
 | Arm | Trades | Realised | Best day | Exits stop/target/close |
 | --- | ---: | ---: | ---: | --- |
 | Session-open IB (+0) | 26 | +$7,009 | $1,831 | 11 / 11 / 4 |
 | Cash-open IB (+930) | 24 | +$5,154 | $1,540 | 2 / 2 / 20 |
 
-**These are plumbing results, not evidence.** 22 sessions is one regime; costs are assumed;
+**These are plumbing results, not evidence.** 27 sessions is one regime; costs are assumed;
 the sample is a single contract; and the best day in the session-open arm ($1,831) exceeds
 Topstep's $1,650 guidance, which lifts the effective target to $3,329 — the simulator applies
 that uplift, which is exactly the kind of rule interaction the replay exists to expose.
@@ -153,6 +155,17 @@ Two defects were found while running this sample and fixed on the branch:
 strategy replay in the sense that they are deterministic, tested and conservative; they are
 **not** validated against a prop firm's live platform, and no strategy result above is a
 validation of anything.
+
+## Corrections and the arm test
+
+Two counts in the first version of this file were wrong and are withdrawn in `RESULTS.md` §1:
+the sample has **31** trade-date buckets (not 30) and the CST input has **27** trade dates
+(not 22). Four sessions (2026-10-27…10-30) are excluded because they are CDT and the rules file
+carries a single -360 offset.
+
+The Monday-long, cash-open breakout, combined and control arms, their predeclaration, the
+event-ordering review and the roll analysis are in `PREDECLARATION.md` and `RESULTS.md`; run
+outputs are under `arms/`.
 
 ## Next step
 

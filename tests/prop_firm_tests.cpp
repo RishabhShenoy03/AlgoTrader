@@ -203,6 +203,27 @@ void test_minimum_trading_days() {
           "the pass verdict says the funded phase is separate");
 }
 
+void test_research_mode_continues_after_a_breach() {
+    Rules r = mnq_rules();
+    r.min_trading_days = 5; // no pass can intervene
+    r.stop_at_verdict = false;
+    Simulator sim(r, at(0));
+    sim.fill(at(1), true, 40, 20000);
+    sim.mark(at(2), 19975); // equity at the limit: breach
+    check(sim.status().failed, "the breach is still recorded in research mode");
+    check(sim.status().position == 40,
+          "and research mode does not liquidate on a hypothetical breach");
+    const auto events_before = sim.events().size();
+    sim.mark(at(3), 19990);
+    int breaches = 0;
+    for (const auto &e : sim.events())
+        breaches += (e.kind == "breach");
+    check(breaches == 1, "the breach is recorded once, not on every later mark");
+    sim.fill(at(4), false, 40, 19990);
+    check(sim.status().position == 0, "the strategy's own exit still closes the position");
+    check(sim.events().size() > events_before, "and the later activity is logged");
+}
+
 void test_trading_can_continue_after_a_verdict() {
     Rules r = mnq_rules();
     r.min_trading_days = 1;
@@ -261,6 +282,7 @@ int main() {
     test_stop_fills_worse_than_trigger();
     test_consistency_raises_the_target();
     test_minimum_trading_days();
+    test_research_mode_continues_after_a_breach();
     test_trading_can_continue_after_a_verdict();
     test_fees_are_charged_per_side();
     test_funded_phase_is_separate();

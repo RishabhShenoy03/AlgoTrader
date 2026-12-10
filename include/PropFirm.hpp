@@ -116,7 +116,7 @@ class Simulator {
     void end_day(std::int64_t ts);
     void enforce_close(std::int64_t ts);
     void check_breach(std::int64_t ts, double price);
-    void try_pass();
+    void try_pass(std::int64_t ts);
     double multiplier() const { return rules_.tick_value / rules_.tick_size; }
     double fee_per_contract() const {
         return rules_.commission_per_contract_side + rules_.exchange_fee_per_contract_side;
@@ -143,6 +143,7 @@ class Simulator {
     bool failed_{};
     bool day_locked_{};
     bool day_ended_{};
+    bool breach_recorded_{};
     std::string verdict_{"evaluating"};
     std::vector<Event> events_;
 };

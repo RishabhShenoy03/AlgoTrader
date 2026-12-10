@@ -154,7 +154,7 @@ void Simulator::log(std::int64_t ts, const std::string &kind, const std::string 
 }
 
 bool Simulator::can_trade(std::int64_t ts) const {
-    if (failed_ || (passed_ && rules_.stop_at_verdict) || day_locked_)
+    if ((failed_ && rules_.stop_at_verdict) || (passed_ && rules_.stop_at_verdict) || day_locked_)
         return false;
     const int m = local_minute(ts);
     const bool in_session = m >= rules_.session_open_minute || m < rules_.session_close_minute;
@@ -246,7 +246,7 @@ void Simulator::end_day(std::int64_t ts) {
     events_.push_back({ts, "day", "close balance=" + std::to_string(balance_) + " pnl=" +
                                       std::to_string(day_pnl) + " mll=" + std::to_string(mll_),
                        balance_});
-    try_pass();
+    try_pass(ts);
 }
 
 void Simulator::roll(std::int64_t ts) {
@@ -266,7 +266,7 @@ void Simulator::finish(std::int64_t ts) {
     end_day(ts);
 }
 
-void Simulator::try_pass() {
+void Simulator::try_pass(std::int64_t ts) {
     if (failed_ || passed_)
         return;
     const double total = balance_ - rules_.starting_balance;
@@ -279,24 +279,33 @@ void Simulator::try_pass() {
         return;
     passed_ = true;
     verdict_ = "evaluation passed (funded phase is separate and not a payout)";
-    events_.push_back({0, "pass",
+    events_.push_back({ts, "pass",
                        "target=" + std::to_string(effective_target()) + " balance=" +
                            std::to_string(balance_) + " days=" + std::to_string(trading_days_),
                        balance_});
 }
 
 void Simulator::check_breach(std::int64_t ts, double price) {
-    if (failed_ || passed_)
+    if (passed_ || breach_recorded_)
+        return;
+    if (failed_ && rules_.stop_at_verdict)
         return;
     const double unrealised = position_ * (price - avg_price_) * multiplier();
     const double equity = rules_.unrealized_counts ? balance_ + unrealised : balance_;
     if (equity > mll_ + 1e-9)
         return;
     failed_ = true;
+    breach_recorded_ = true;
     verdict_ = "maximum loss limit breached";
     events_.push_back({ts, "breach", "equity=" + std::to_string(equity) + " mll=" + std::to_string(mll_) +
                                          " at " + std::to_string(price),
                        equity});
+    // Research mode records the breach and keeps the strategy's own exits: the liquidation is
+    // hypothetical, so the trade list stays the strategy's and not the firm's.
+    if (!rules_.stop_at_verdict) {
+        events_.push_back({ts, "note", "hypothetical breach: no liquidation in research mode", equity});
+        return;
+    }
     flatten(ts, price, "forced liquidation on breach");
     events_.push_back({ts, "fail", "maximum loss limit", balance_});
 }
@@ -307,7 +316,7 @@ void Simulator::fill(std::int64_t ts, bool buy, int contracts, double price) {
         log(ts, "reject", "invalid fill");
         return;
     }
-    if (failed_ || (passed_ && rules_.stop_at_verdict)) {
+    if ((failed_ && rules_.stop_at_verdict) || (passed_ && rules_.stop_at_verdict)) {
         log(ts, "reject", "account is closed for evaluation: " + verdict_);
         return;
     }
