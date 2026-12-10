@@ -1,0 +1,40 @@
+{
+  "session": "2026-11-27",
+  "arm": "control",
+  "hypothetical": true,
+  "traded": true,
+  "side": "long",
+  "execution": "unknown",
+  "retrospective": {
+    "entry_utc": "2026-11-27T15:30:00Z",
+    "exit_utc": "2026-11-27T15:36:00Z",
+    "reason": "target",
+    "entry_level": 26409.00,
+    "net": 197.76,
+    "note": "what the backtest would have assumed; not a fill"
+  },
+  "prospective": {
+    "trigger_bar_utc": "2026-11-27T15:30:00Z",
+    "signal_knowable_utc": "2026-11-27T15:45:00Z",
+    "price_then": 26430.50,
+    "signed_diff_points": 21.50,
+    "abs_diff_points": 21.50,
+    "trigger_matches_retrospective": true,
+    "note": "positive signed_diff means adverse for this side"
+  },
+  "deadline": {
+    "utc": "2026-11-27T18:14:00Z",
+    "bar_held": "2026-11-27T17:59:00Z",
+    "price_held": 26798.00,
+    "staleness_s": 900,
+    "note": "newest bar actually received by the deadline; not executable"
+  },
+  "bars_expected": 1155,
+  "bars_received": 1155,
+  "bars_missing": 0,
+  "data_complete": true,
+  "accounting": "retrospective_only",
+  "balance": 50246.24,
+  "threshold": 48273.12,
+  "verdict": "evaluating"
+}

@@ -1,0 +1,14 @@
+{
+  "arm": "combined",
+  "as_of": "2026-12-09T00:00:00Z",
+  "bar_interval_s": 60,
+  "sessions_processed": 18,
+  "sessions_already_done": 0,
+  "sessions_not_yet_due": 0,
+  "sessions_skipped": 1,
+  "balance": 53430.68,
+  "threshold": 50000.00,
+  "verdict": "evaluation passed (funded phase is separate and not a payout)",
+  "execution": "unknown",
+  "accounting": "retrospective_only"
+}

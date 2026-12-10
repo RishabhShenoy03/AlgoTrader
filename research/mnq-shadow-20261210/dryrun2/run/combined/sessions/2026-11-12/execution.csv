@@ -1,0 +1,2 @@
+session,arm,status,reason,price,source
+2026-11-12,combined,unknown,no independently timestamped executable price; a delayed bar describes an interval already past,,delayed_historical

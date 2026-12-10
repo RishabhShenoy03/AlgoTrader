@@ -1,0 +1,20 @@
+session,arm,side,retro_entry_utc,retro_exit_utc,retro_net,execution,reason
+2026-10-27,combined,long,2026-10-27T14:54:00Z,2026-10-27T20:09:00Z,242.26,unknown,reference computed from the level assumption
+2026-10-28,combined,long,2026-10-28T18:36:00Z,2026-10-28T20:09:00Z,35.26,unknown,reference computed from the level assumption
+2026-10-29,combined,long,2026-10-29T15:30:00Z,2026-10-29T20:01:00Z,-448.74,unknown,reference computed from the level assumption
+2026-10-30,combined,short,2026-10-30T15:42:00Z,2026-10-30T20:09:00Z,139.26,unknown,reference computed from the level assumption
+2026-11-02,combined,long,2026-11-02T15:30:00Z,2026-11-02T15:32:00Z,-102.24,unknown,reference computed from the level assumption
+2026-11-03,combined,long,2026-11-03T15:43:00Z,2026-11-03T21:09:00Z,-158.74,unknown,reference computed from the level assumption
+2026-11-04,combined,no_trade,,,unknown,no breakout before the deadline
+2026-11-05,combined,short,2026-11-05T15:45:00Z,2026-11-05T21:09:00Z,761.26,unknown,reference computed from the level assumption
+2026-11-06,combined,short,2026-11-06T17:37:00Z,2026-11-06T21:09:00Z,-158.24,unknown,reference computed from the level assumption
+2026-11-09,combined,long,2026-11-09T15:30:00Z,2026-11-09T15:52:00Z,197.76,unknown,reference computed from the level assumption
+2026-11-10,combined,short,2026-11-10T16:55:00Z,2026-11-10T21:09:00Z,-456.24,unknown,reference computed from the level assumption
+2026-11-11,combined,long,2026-11-11T15:43:00Z,2026-11-11T21:09:00Z,75.26,unknown,reference computed from the level assumption
+2026-11-12,combined,long,2026-11-12T15:51:00Z,2026-11-12T21:09:00Z,43.76,unknown,reference computed from the level assumption
+2026-11-13,combined,short,2026-11-13T16:05:00Z,2026-11-13T21:09:00Z,-389.24,unknown,reference computed from the level assumption
+2026-11-16,combined,long,2026-11-16T15:30:00Z,2026-11-16T15:45:00Z,197.76,unknown,reference computed from the level assumption
+2026-11-17,combined,short,2026-11-17T15:30:00Z,2026-11-17T15:51:00Z,873.76,unknown,reference computed from the level assumption
+2026-11-18,combined,short,2026-11-18T16:20:00Z,2026-11-18T21:09:00Z,-465.74,unknown,reference computed from the level assumption
+2026-11-19,combined,short,2026-11-19T15:30:00Z,2026-11-19T21:09:00Z,1539.76,unknown,reference computed from the level assumption
+2026-11-20,combined,short,2026-11-20T15:33:00Z,2026-11-20T21:09:00Z,1503.76,unknown,reference computed from the level assumption

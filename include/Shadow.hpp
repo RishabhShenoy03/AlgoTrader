@@ -1,112 +1,169 @@
 #pragma once
-// Shadow-test bookkeeping: when a signal could actually be known, and which bar price was
-// available before a deadline. Pure functions, so the timing rules can be tested without a
-// clock or a broker.
+// What a shadow process could know, and when.
 //
-// The point of this file is the distinction the backtest conflates: a bar's close is only
-// knowable at the END of its interval, and a live process only sees it after the feed's delay.
-// A fill at "the close of the 15:09 bar" therefore needs a price that does not exist until
-// 15:10:00, which is at or past the firm's deadline.
+// Three different times exist for every bar and they must never be conflated:
+//   market_ts    the exchange's own label for the interval (what the bar describes)
+//   observed_utc the wall-clock instant this process first saw the bar in a completed pull
+//   (nominal)    an ESTIMATE of market_ts + feed delay; a calculation, never an observation
+//
+// A decision may only use bars whose observed_utc is at or before the decision instant. A bar's
+// close is a stale price by the time it is received, so it can price a retrospective reference or
+// show that a signal existed - it cannot price an execution.
 #include "Arms.hpp"
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <limits>
-#include <map>
 #include <string>
 #include <vector>
 
 namespace algo::shadow {
 
-// A signal as the live process would see it: the trigger bar's own close, stamped with the
-// earliest instant the process could have acted on it.
-struct Signal {
-    bool ok{false};
-    std::int64_t trigger_ts{};    // bar that carried the breakout / the entry minute
-    std::int64_t bar_end_ts{};    // when that bar's close existed
-    std::int64_t decision_ts{};   // bar_end + feed delay: earliest instant the signal is knowable
-    double decision_price{};      // the trigger bar's close: the latest price known at decision_ts
-    std::string why;              // why no signal, when ok == false
+struct ObservedBar {
+    std::int64_t market_ts{};    // the bar's own timestamp, as reported by the venue/adapter
+    std::int64_t observed_utc{}; // wall clock when this process first saw it
+    double open{}, high{}, low{}, close{};
+    std::string contract;        // con_id or symbol, so a roll is visible
 };
 
-// Most common positive gap between consecutive bars. 60 for 1-minute data, 300 for 5-minute.
-inline std::int64_t infer_interval_s(const std::vector<arms::Bar> &bars) {
-    std::map<std::int64_t, int> hist;
-    for (std::size_t i = 1; i < bars.size(); ++i) {
-        const std::int64_t d = bars[i].ts - bars[i - 1].ts;
-        if (d > 0 && d <= 3600)
-            ++hist[d];
-    }
-    std::int64_t best = 60;
-    int best_n = -1;
-    for (const auto &[d, n] : hist)
-        if (n > best_n) {
-            best = d;
-            best_n = n;
+// The bars a process holds at one instant, plus how stale the newest of them is.
+struct View {
+    std::vector<ObservedBar> bars; // observed_utc <= at
+    bool any{false};
+    std::int64_t latest_market_ts{};
+    std::int64_t latest_observed_utc{};
+    double latest_close{};
+    std::int64_t staleness_s{}; // at - latest_market_ts
+};
+
+inline View view_at(const std::vector<ObservedBar> &bars, std::int64_t at) {
+    View v;
+    for (const auto &b : bars) {
+        if (b.observed_utc > at)
+            continue;
+        if (!v.any || b.market_ts >= v.latest_market_ts) {
+            v.latest_market_ts = b.market_ts;
+            v.latest_observed_utc = b.observed_utc;
+            v.latest_close = b.close;
         }
-    return best;
-}
-
-inline const arms::Bar *bar_at(const std::vector<arms::Bar> &bars, std::int64_t ts) {
-    auto it = std::lower_bound(bars.begin(), bars.end(), ts,
-                               [](const arms::Bar &b, std::int64_t t) { return b.ts < t; });
-    return (it != bars.end() && it->ts == ts) ? &*it : nullptr;
-}
-
-// lag_s is the feed delay measured from bar close to receipt. lag_s == 0 means the process saw
-// the completed bar the instant it closed, which is already optimistic.
-inline Signal evaluate(const std::vector<arms::Bar> &bars, const arms::Leg &leg,
-                       std::int64_t interval_s, std::int64_t lag_s) {
-    Signal s;
-    if (!leg.traded) {
-        s.why = leg.skip.empty() ? "no trade" : leg.skip;
-        return s;
+        v.bars.push_back(b);
+        v.any = true;
     }
-    const arms::Bar *b = bar_at(bars, leg.entry_ts);
-    if (!b) {
-        s.why = "entry bar missing from the session";
-        return s;
-    }
-    s.ok = true;
-    s.trigger_ts = leg.entry_ts;
-    s.bar_end_ts = leg.entry_ts + interval_s;
-    s.decision_ts = s.bar_end_ts + lag_s;
-    s.decision_price = b->close;
-    return s;
+    v.staleness_s = v.any ? (at - v.latest_market_ts) : 0;
+    return v;
 }
 
-// The last bar whose CLOSE existed at or before the deadline. This is what a flatten order
-// could actually be priced from; it is one interval earlier than the bar the backtest uses,
-// which takes the close of the bar straddling the deadline.
-inline const arms::Bar *last_bar_complete_by(const std::vector<arms::Bar> &bars,
-                                             std::int64_t deadline_ts, std::int64_t interval_s) {
-    const arms::Bar *best = nullptr;
-    for (const auto &b : bars)
-        if (b.ts + interval_s <= deadline_ts)
-            best = &b;
-    return best;
-}
-
-// The bar the offline runner uses to flatten: the last one starting at or before the deadline.
-inline const arms::Bar *last_bar_started_by(const std::vector<arms::Bar> &bars,
-                                            std::int64_t deadline_ts) {
-    const arms::Bar *best = nullptr;
-    for (const auto &b : bars)
-        if (b.ts <= deadline_ts)
-            best = &b;
-    return best;
-}
-
-// How long after the deadline a backtest flatten price becomes knowable. Zero or negative means
-// the price existed in time; positive means the modelled exit is not executable as written.
-inline std::int64_t flatten_price_lag_s(std::int64_t bar_ts, std::int64_t interval_s,
-                                        std::int64_t deadline_ts) {
-    return bar_ts + interval_s - deadline_ts;
-}
-
-inline double adverse_side(double price, double level, bool is_long) {
-    // Positive when the executable price is worse than the level for the trade.
+// Signed excess of a price over a level, from the trade's point of view: positive is adverse,
+// negative is favourable. A difference that is merely large is not adverse - direction decides.
+inline double signed_adverse(double price, double level, bool is_long) {
     return is_long ? (price - level) : (level - price);
+}
+
+struct Replay {
+    bool range_ready{false};
+    std::int64_t range_ready_utc{}; // receipt instant that completed the range
+    double range_high{}, range_low{};
+    bool signal{false};
+    std::int64_t signal_utc{};      // receipt instant the signal became knowable
+    std::int64_t trigger_market_ts{};
+    double trigger_close{};         // newest price the process held at that moment
+    std::string why;
+};
+
+// Replay a session's observations in the order they were received. Nothing is used before its
+// observed_utc, so the range is complete only when its last bar has actually arrived, and a
+// breakout can only be detected on a bar already delivered.
+inline Replay replay_session(const std::vector<ObservedBar> &obs, const arms::SessionInfo &s,
+                             const arms::ArmParams &p, std::int64_t interval_s) {
+    Replay r;
+    std::vector<ObservedBar> sorted = obs;
+    std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) {
+        return a.observed_utc != b.observed_utc ? a.observed_utc < b.observed_utc
+                                                : a.market_ts < b.market_ts;
+    });
+
+    const std::int64_t dl = arms::deadline_ts(s, p);
+    const std::int64_t r_start = s.open_ts + p.range_start * 60;
+    const std::int64_t r_end = r_start + p.range_minutes * 60;
+    std::vector<ObservedBar> known;
+    known.reserve(sorted.size());
+
+    for (const auto &b : sorted) {
+        known.push_back(b);
+        if (!r.range_ready && p.breakout) {
+            int have = 0;
+            double rh = -1e300, rl = 1e300;
+            for (const auto &k : known)
+                if (k.market_ts >= r_start && k.market_ts < r_end) {
+                    ++have;
+                    rh = std::max(rh, k.high);
+                    rl = std::min(rl, k.low);
+                }
+            const int need = static_cast<int>((r_end - r_start) / interval_s);
+            if (have >= need) {
+                r.range_ready = true;
+                r.range_ready_utc = b.observed_utc;
+                r.range_high = rh;
+                r.range_low = rl;
+            }
+            continue;
+        }
+        if (!r.range_ready && !p.breakout) {
+            r.range_ready = true;
+            r.range_ready_utc = b.observed_utc;
+        }
+        if (!r.range_ready)
+            continue;
+        if (b.market_ts > dl)
+            continue;
+        if (p.breakout) {
+            if (b.market_ts < r_end)
+                continue;
+            const bool up = b.high > r.range_high, down = b.low < r.range_low;
+            if (up == down) // neither, or both sides in one bar: unorderable, skip
+                continue;
+            if (!up && p.long_only)
+                continue;
+            r.signal = true;
+            r.signal_utc = b.observed_utc;
+            r.trigger_market_ts = b.market_ts;
+            r.trigger_close = b.close;
+            return r;
+        }
+        if (b.market_ts == s.open_ts + p.entry_offset * 60) {
+            r.signal = true;
+            r.signal_utc = b.observed_utc;
+            r.trigger_market_ts = b.market_ts;
+            r.trigger_close = b.close;
+            return r;
+        }
+    }
+    if (!r.range_ready)
+        r.why = p.breakout ? "range bars never all arrived" : "no entry bar arrived";
+    else
+        r.why = "no breakout before the deadline";
+    return r;
+}
+
+// The newest bar a process actually held at the flatten deadline, and how stale it was. This is
+// the only price it could have shown at that instant; it is not an executable price.
+inline View deadline_view(const std::vector<ObservedBar> &obs, std::int64_t deadline_ts) {
+    return view_at(obs, deadline_ts);
+}
+
+// Bars the session calendar expects that were never observed at all.
+inline std::vector<std::int64_t> missing_market_ts(const std::vector<ObservedBar> &obs,
+                                                   std::int64_t open_ts, std::int64_t close_ts,
+                                                   std::int64_t interval_s) {
+    std::vector<std::int64_t> have;
+    have.reserve(obs.size());
+    for (const auto &b : obs)
+        have.push_back(b.market_ts);
+    std::sort(have.begin(), have.end());
+    std::vector<std::int64_t> missing;
+    for (std::int64_t t = open_ts; t < close_ts; t += interval_s)
+        if (!std::binary_search(have.begin(), have.end(), t))
+            missing.push_back(t);
+    return missing;
 }
 
 } // namespace algo::shadow

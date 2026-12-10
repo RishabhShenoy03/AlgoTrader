@@ -1,0 +1,10 @@
+{
+  "arm": "orb",
+  "session": "2026-11-19",
+  "utc": "2026-11-19T21:09:00Z",
+  "verdict": "evaluation passed (funded phase is separate and not a payout)",
+  "balance": 53011.92,
+  "threshold": 50000.00,
+  "hypothetical": true,
+  "accounting": "retrospective_only"
+}

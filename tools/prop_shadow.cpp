@@ -1,13 +1,14 @@
-// Forward shadow runner: replays the frozen arms as if a live process were seeing the bars
-// arrive, and writes the evidence a live run would leave behind. No broker, no orders, no
-// network: everything here is hypothetical and labelled as such.
+// Forward shadow runner. Consumes bars that carry a real observation timestamp (when this
+// process first saw them) and keeps three things strictly apart:
 //
-// Two things make it a shadow test rather than another backtest:
-//   1. `--lag` is the measured feed delay. A signal is stamped with the instant it could be
-//      KNOWN (bar end + lag), not the instant its bar started, and the price it could have
-//      acted on is that bar's close - never a later bar's.
-//   2. Each session is written once and never reprocessed. Re-running with the same or an
-//      earlier `--as-of` adds nothing, which is what makes a restart safe.
+//   retrospective  what the original backtest would have assumed from complete bars - a
+//                  reference, not evidence about the market
+//   prospective    when the delayed feed actually made the signal knowable, using only bars
+//                  whose observed_utc is at or before the decision
+//   execution      UNKNOWN. A delayed historical bar describes an interval ten minutes old; it
+//                  cannot price a fill. Nothing here invents one.
+//
+// No broker, no network, no orders. Every record is marked hypothetical.
 #include "Arms.hpp"
 #include "PropFirm.hpp"
 #include "Shadow.hpp"
@@ -85,23 +86,35 @@ std::string q(double v, int prec = 2) {
     return buf;
 }
 
+std::vector<std::string> split_csv(const std::string &line) {
+    std::vector<std::string> v;
+    std::istringstream ss(line);
+    std::string f;
+    while (std::getline(ss, f, ',')) {
+        if (!f.empty() && f.back() == '\r')
+            f.pop_back();
+        v.push_back(f);
+    }
+    return v;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
     try {
         const auto config_path = args(argc, argv, "--config");
         const auto schedule_path = args(argc, argv, "--schedule");
-        const auto bars_path = args(argc, argv, "--bars");
+        const auto obs_path = args(argc, argv, "--observations");
         const auto arm = args(argc, argv, "--arm", "orb");
         const auto cost_name = args(argc, argv, "--cost", "base");
         const auto out_root = args(argc, argv, "--out", "results/shadow");
-        const auto lag_s = std::stoll(args(argc, argv, "--lag", "600"));
         const auto as_of_s = args(argc, argv, "--as-of", "now");
         const int contracts = std::stoi(args(argc, argv, "--contracts", "1"));
-        if (config_path.empty() || schedule_path.empty() || bars_path.empty()) {
-            std::cerr << "usage: prop_shadow --config FILE --schedule CSV --bars CSV --arm "
-                         "monday|orb|combined|control [--cost base|stressed] [--lag SECONDS] "
-                         "[--as-of YYYY-MM-DDTHH:MM:SSZ|now] --out DIR\n";
+        if (config_path.empty() || schedule_path.empty() || obs_path.empty()) {
+            std::cerr << "usage: prop_shadow --config FILE --schedule CSV --observations CSV --arm "
+                         "monday|orb|combined|control [--cost base|stressed] "
+                         "[--as-of YYYY-MM-DDTHH:MM:SSZ|now] --out DIR\n"
+                         "  observations need: market_ts,observed_utc,open,high,low,close,contract\n";
             return 2;
         }
         const std::int64_t as_of = (as_of_s == "now") ? static_cast<std::int64_t>(std::time(nullptr))
@@ -128,63 +141,71 @@ int main(int argc, char **argv) {
             while (std::getline(in, line)) {
                 if (line.empty())
                     continue;
-                std::istringstream ss(line);
-                Row r;
-                std::getline(ss, r.trade_date, ',');
-                std::getline(ss, r.open_utc, ',');
-                std::getline(ss, r.close_utc, ',');
-                std::getline(ss, r.label, ',');
-                rows.push_back(r);
+                auto v = split_csv(line);
+                if (v.size() < 4)
+                    continue;
+                rows.push_back({v[0], v[1], v[2], v[3]});
             }
         }
 
-        std::vector<arms::Bar> bars;
+        std::vector<shadow::ObservedBar> obs;
         {
-            std::ifstream in(bars_path);
+            std::ifstream in(obs_path);
             std::string line;
             std::getline(in, line);
-            // Map by header name: the raw export carries a ticker and a volume column, so a
-            // positional read puts `1` in open and the high in close.
-            std::vector<std::string> head;
-            {
-                std::istringstream hs(line);
-                std::string c;
-                while (std::getline(hs, c, ',')) {
-                    if (!c.empty() && c.back() == '\r')
-                        c.pop_back();
-                    head.push_back(c);
-                }
-            }
+            const auto head = split_csv(line);
             auto col = [&](std::initializer_list<const char *> names) {
                 for (std::size_t i = 0; i < head.size(); ++i)
                     for (const char *n : names)
                         if (head[i] == n)
                             return i;
-                throw std::runtime_error("bars: missing column");
+                throw std::runtime_error("observations: missing column");
             };
-            const auto i_ts = col({"date", "timestamp", "time"});
-            const auto i_o = col({"open"}), i_h = col({"high"}), i_l = col({"low"}), i_c = col({"close"});
+            const auto i_m = col({"market_ts", "date", "timestamp"});
+            const auto i_o = col({"observed_utc"});
+            const auto i_op = col({"open"}), i_hi = col({"high"}), i_lo = col({"low"}),
+                       i_cl = col({"close"});
+            const auto i_c = col({"contract"});
             while (std::getline(in, line)) {
                 if (line.empty())
                     continue;
-                std::istringstream ss(line);
-                std::string f;
-                std::vector<std::string> v;
-                while (std::getline(ss, f, ',')) {
-                    if (!f.empty() && f.back() == '\r')
-                        f.pop_back();
-                    v.push_back(f);
-                }
-                if (v.size() <= std::max({i_ts, i_o, i_h, i_l, i_c}))
+                auto v = split_csv(line);
+                if (v.size() <= std::max({i_m, i_o, i_op, i_hi, i_lo, i_cl, i_c}))
                     continue;
-                bars.push_back({parse_utc(v[i_ts]), std::stod(v[i_o]), std::stod(v[i_h]),
-                                std::stod(v[i_l]), std::stod(v[i_c])});
+                shadow::ObservedBar b;
+                b.market_ts = parse_utc(v[i_m]);
+                b.observed_utc = parse_utc(v[i_o]);
+                b.open = std::stod(v[i_op]);
+                b.high = std::stod(v[i_hi]);
+                b.low = std::stod(v[i_lo]);
+                b.close = std::stod(v[i_cl]);
+                b.contract = v[i_c];
+                obs.push_back(b);
             }
         }
-        if (bars.empty())
-            throw std::runtime_error("no bars");
-        std::sort(bars.begin(), bars.end(), [](const auto &a, const auto &b) { return a.ts < b.ts; });
-        const std::int64_t interval = shadow::infer_interval_s(bars);
+        if (obs.empty())
+            throw std::runtime_error("no observations");
+        // The bar interval, from the labels themselves.
+        std::map<std::int64_t, int> hist;
+        {
+            std::vector<std::int64_t> ts;
+            for (const auto &b : obs)
+                ts.push_back(b.market_ts);
+            std::sort(ts.begin(), ts.end());
+            ts.erase(std::unique(ts.begin(), ts.end()), ts.end());
+            for (std::size_t i = 1; i < ts.size(); ++i) {
+                const auto d = ts[i] - ts[i - 1];
+                if (d > 0 && d <= 3600)
+                    ++hist[d];
+            }
+        }
+        std::int64_t interval = 60;
+        int best = -1;
+        for (const auto &[d, n] : hist)
+            if (n > best) {
+                interval = d;
+                best = n;
+            }
 
         arms::ArmParams monday_p;
         monday_p.breakout = false;
@@ -200,14 +221,11 @@ int main(int argc, char **argv) {
 
         const auto dir = std::filesystem::path(out_root) / arm;
         std::filesystem::create_directories(dir / "sessions");
-
-        // Duplicate prevention: a session that already has an outcome is finished, whatever
-        // happened to the process afterwards.
         auto done = [&](const std::string &date) {
             return std::filesystem::exists(dir / "sessions" / date / "outcome.json");
         };
 
-        prop::Simulator sim(rules, bars.front().ts);
+        prop::Simulator sim(rules, obs.front().market_ts);
         const double multiplier = rules.tick_value / rules.tick_size;
         const double slip_pts = costs.slip_ticks * costs.tick_size;
         const double fees = 2.0 * (costs.commission + costs.fee) * contracts;
@@ -215,10 +233,10 @@ int main(int argc, char **argv) {
         const bool ledger_header = !std::filesystem::exists(dir / "ledger.csv");
         std::ofstream ledger(dir / "ledger.csv", std::ios::app);
         if (ledger_header)
-            ledger << "session,arm,side,entry_utc,exit_utc,net,reason\n";
+            ledger << "session,arm,side,retro_entry_utc,retro_exit_utc,retro_net,execution,reason\n";
 
         int processed = 0, already = 0, not_yet = 0, skipped = 0;
-        std::vector<arms::Bar> own;
+        std::vector<shadow::ObservedBar> own;
 
         for (const auto &r : rows) {
             arms::SessionInfo s;
@@ -228,40 +246,43 @@ int main(int argc, char **argv) {
             s.label = r.label;
             s.weekday = weekday_of(r.trade_date);
 
-            // A session is only eligible once its final bar could have been received.
-            if (s.close_ts + interval + lag_s > as_of) {
+            // Eligible only once every bar of the session, plus the feed delay, has been seen.
+            const std::int64_t last_receipt = s.close_ts + interval;
+            if (last_receipt > as_of) {
                 ++not_yet;
                 continue;
             }
-            // A finished session is REPLAYED, not skipped: the rules layer's balance is built
-            // from the fills, so dropping a session on restart would silently reset the account
-            // to its starting balance. Files are written once; the state is always rebuilt.
             const bool replay = done(r.trade_date);
             if (replay)
                 ++already;
 
             own.clear();
-            for (const auto &b : bars)
-                if (b.ts >= s.open_ts && b.ts <= s.close_ts)
+            for (const auto &b : obs)
+                if (b.market_ts >= s.open_ts && b.market_ts <= s.close_ts)
                     own.push_back(b);
+            // Keep the FIRST observation of each market bar; a re-pull must not relabel it.
+            std::sort(own.begin(), own.end(), [](const auto &a, const auto &b) {
+                return a.market_ts != b.market_ts ? a.market_ts < b.market_ts
+                                                  : a.observed_utc < b.observed_utc;
+            });
+            own.erase(std::unique(own.begin(), own.end(),
+                                  [](const auto &a, const auto &b) { return a.market_ts == b.market_ts; }),
+                      own.end());
 
             const std::int64_t expected = (s.close_ts - s.open_ts) / interval;
             const std::int64_t received = static_cast<std::int64_t>(own.size());
 
             arms::ArmParams p;
             if (arm == "monday" && s.weekday != 1) {
-                // The Monday arm only trades Mondays. Without this gate it traded every session,
-                // which is a different strategy, not a timing detail.
                 if (!replay) {
                     const auto sdir0 = dir / "sessions" / r.trade_date;
                     std::filesystem::create_directories(sdir0);
                     std::ofstream f(sdir0 / "outcome.json");
                     f << "{\n  \"session\": \"" << r.trade_date << "\",\n  \"arm\": \"" << arm
-                      << "\",\n  \"traded\": false,\n  \"skip\": \"not a Monday\",\n"
+                      << "\",\n  \"hypothetical\": true,\n  \"traded\": false,\n  \"skip\": \"not a Monday\",\n"
                       << "  \"bars_expected\": " << expected << ",\n  \"bars_received\": " << received
-                      << ",\n  \"data_complete\": " << (expected == received ? "true" : "false")
-                      << ",\n  \"hypothetical\": true\n}\n";
-                    ledger << r.trade_date << ',' << arm << ",no_trade,,,not a Monday\n";
+                      << ",\n  \"data_complete\": " << (expected == received ? "true" : "false") << "\n}\n";
+                    ledger << r.trade_date << ',' << arm << ",no_trade,,,unknown,not a Monday\n";
                     ++skipped;
                 }
                 continue;
@@ -277,182 +298,212 @@ int main(int argc, char **argv) {
             else
                 throw std::runtime_error("unknown arm " + arm);
 
-            const auto leg = arms::plan(own, s, p);
-            const auto sig = shadow::evaluate(own, leg, interval, lag_s);
+            // ---- retrospective reference: complete bars, exactly as the backtest saw them ----
+            std::vector<arms::Bar> retro;
+            retro.reserve(own.size());
+            for (const auto &b : own)
+                retro.push_back({b.market_ts, b.open, b.high, b.low, b.close});
+            const auto leg = arms::plan(retro, s, p);
             const std::int64_t dl = arms::deadline_ts(s, p);
+
+            // ---- prospective: only what had been received ---------------------------------
+            const auto rp = shadow::replay_session(own, s, p, interval);
+            const auto dv = shadow::deadline_view(own, dl);
+            const auto missing = shadow::missing_market_ts(own, s.open_ts, s.close_ts, interval);
 
             const auto sdir = dir / "sessions" / r.trade_date;
             std::filesystem::create_directories(sdir);
 
-            // Every bar's market time, the instant its close existed, the instant a process with
-            // the measured delay received it, and its source. One row per bar, so a late or
-            // missing bar is visible afterwards rather than inferred.
             if (!replay) {
                 std::ofstream f(sdir / "bars_meta.csv");
-                f << "market_ts,bar_end_utc,receipt_utc,source,gap_from_previous_s\n";
-                std::int64_t prev = 0;
-                for (const auto &b : own) {
-                    const std::int64_t gap = prev ? b.ts - prev : 0;
-                    f << iso(b.ts) << ',' << iso(b.ts + interval) << ',' << iso(b.ts + interval + lag_s)
-                      << ",delayed_historical," << gap << '\n';
-                    prev = b.ts;
-                }
+                f << "market_ts,observed_utc,staleness_s,contract,source\n";
+                for (const auto &b : own)
+                    f << iso(b.market_ts) << ',' << iso(b.observed_utc) << ','
+                      << (b.observed_utc - b.market_ts) << ',' << b.contract << ",delayed_historical\n";
             }
 
-            // Signals: only what the process could have written at the time.
-            if (!replay) {
-                std::ofstream f(sdir / "signals.csv");
-                f << "session,arm,signal,hypothetical,trigger_bar_utc,bar_end_utc,decision_utc,"
-                     "decision_price,feed_lag_s,detail\n";
-                if (sig.ok)
-                    f << r.trade_date << ',' << arm << ','
-                      << (leg.is_long ? "long" : "short") << ",yes," << iso(sig.trigger_ts) << ','
-                      << iso(sig.bar_end_ts) << ',' << iso(sig.decision_ts) << ','
-                      << q(sig.decision_price) << ',' << lag_s << ",breakout_bar_close\n";
-                else
-                    f << r.trade_date << ',' << arm << ",none,yes,,,," << lag_s << ',' << sig.why << "\n";
-            }
-
-            std::string ledger_line = r.trade_date + "," + arm + ",";
-            if (!sig.ok) {
-                if (replay)
+            if (!rp.signal) {
+                if (replay) {
+                    sim.finish(dl);
                     continue;
+                }
                 ++skipped;
                 {
+                    // The backtest may still have traded this session from complete bars. Report
+                    // both, so a feed gap is visible as a difference rather than a silent skip.
+                    const bool retro_traded = leg.traded;
+                    const double retro_net =
+                        retro_traded ? (leg.exit_ref - leg.entry_ref) * (leg.is_long ? 1.0 : -1.0) *
+                                               multiplier * contracts -
+                                           slip_pts * 2.0 * multiplier * contracts - fees
+                                     : 0.0;
                     std::ofstream f(sdir / "outcome.json");
                     f << "{\n  \"session\": \"" << r.trade_date << "\",\n  \"arm\": \"" << arm
-                      << "\",\n  \"traded\": false,\n  \"skip\": \"" << sig.why
-                      << "\",\n  \"bars_expected\": " << expected << ",\n  \"bars_received\": " << received
-                      << ",\n  \"data_complete\": " << (expected == received ? "true" : "false")
-                      << ",\n  \"hypothetical\": true\n}\n";
+                      << "\",\n  \"hypothetical\": true,\n  \"traded\": false,\n  \"skip\": \"" << rp.why
+                      << "\",\n  \"retrospective_traded\": " << (retro_traded ? "true" : "false")
+                      << ",\n  \"retrospective_net\": " << q(retro_net)
+                      << ",\n  \"bars_expected\": " << expected << ",\n  \"bars_received\": " << received
+                      << ",\n  \"bars_missing\": " << missing.size() << ",\n  \"data_complete\": "
+                      << (expected == received ? "true" : "false") << ",\n  \"deadline_bar_held\": \""
+                      << (dv.any ? iso(dv.latest_market_ts) : "") << "\",\n  \"deadline_staleness_s\": "
+                      << dv.staleness_s << ",\n  \"execution\": \"unknown\",\n"
+                      << "  \"note\": \"the backtest would have traded; the delayed feed could not form the signal\"\n}\n";
                 }
-                ledger_line += "no_trade,,," + std::string(sig.why);
-                ledger << ledger_line << '\n';
+                ledger << r.trade_date << ',' << arm << ",no_trade,,,unknown," << rp.why << '\n';
+                sim.finish(dl);
                 continue;
             }
 
-            // ---- hypothetical order and fill ---------------------------------------------
-            const double dir_sign = leg.is_long ? 1.0 : -1.0;
-            const double entry_level = leg.entry_ref;
-            const double entry_fill = entry_level + dir_sign * slip_pts;
-            const double exit_fill = leg.exit_ref - dir_sign * slip_pts;
-            const double gross = (leg.exit_ref - entry_level) * dir_sign * multiplier * contracts;
-            const double net = gross - slip_pts * 2.0 * multiplier * contracts - fees;
+            // Side, from the trigger bar the replay actually saw.
+            const shadow::ObservedBar *trig = nullptr;
+            for (const auto &b : own)
+                if (b.market_ts == rp.trigger_market_ts) {
+                    trig = &b;
+                    break;
+                }
+            const bool is_long = p.breakout ? (trig && trig->high > rp.range_high) : true;
+            const double dir_sign = is_long ? 1.0 : -1.0;
+            const bool agrees = leg.traded && leg.entry_ts == rp.trigger_market_ts;
+            const double retro_entry = agrees ? leg.entry_ref : rp.trigger_close;
+            const double retro_exit = agrees ? leg.exit_ref : rp.trigger_close;
+            const double retro_net =
+                agrees ? (retro_exit - retro_entry) * dir_sign * multiplier * contracts -
+                             slip_pts * 2.0 * multiplier * contracts - fees
+                       : 0.0;
+            // Signed against the trade: positive means the price known at decision time was
+            // worse than the level the backtest assumed.
+            const double signed_diff = shadow::signed_adverse(rp.trigger_close, retro_entry, is_long);
 
-            // What the delayed feed actually allowed: the trigger bar's close.
-            const double delay_slip = shadow::adverse_side(sig.decision_price, entry_level, leg.is_long);
-            const double risk = std::abs(entry_level - leg.stop);
-            const bool level_gone = delay_slip > 0.0 && delay_slip >= risk;
+            if (!replay) {
+                std::ofstream f(sdir / "signals.csv");
+                f << "session,arm,kind,side,trigger_bar_utc,signal_knowable_utc,price_then,level,"
+                     "signed_diff_points,abs_diff_points,note\n";
+                // Retrospective: the backtest's own view.
+                f << r.trade_date << ',' << arm << ",retrospective," << (is_long ? "long" : "short")
+                  << ',' << (leg.traded ? iso(leg.entry_ts) : "") << ','
+                  << (leg.traded ? iso(leg.entry_ts) + "" : "") << ',' << q(rp.trigger_close) << ','
+                  << q(retro_entry) << ',' << q(signed_diff) << ',' << q(std::fabs(signed_diff))
+                  << ",backtest assumes the fill at the level; not evidence about the market\n";
+                // Prospective: when the delayed feed made it knowable.
+                f << r.trade_date << ',' << arm << ",prospective," << (is_long ? "long" : "short")
+                  << ',' << iso(rp.trigger_market_ts) << ',' << iso(rp.signal_utc) << ','
+                  << q(rp.trigger_close) << ',' << q(retro_entry) << ',' << q(signed_diff) << ','
+                  << q(std::fabs(signed_diff)) << ",price is the trigger bar's close, "
+                  << (rp.signal_utc - rp.trigger_market_ts) << "s old when first held\n";
+            }
+
+            if (!replay) {
+                std::ofstream f(sdir / "execution.csv");
+                f << "session,arm,status,reason,price,source\n";
+                f << r.trade_date << ',' << arm
+                  << ",unknown,no independently timestamped executable price; a delayed bar "
+                     "describes an interval already past,,delayed_historical\n";
+            }
 
             if (!replay) {
                 std::ofstream f(sdir / "orders.csv");
-                f << "session,arm,hypothetical,side,contracts,entry_level,stop,target,deadline_utc\n";
-                f << r.trade_date << ',' << arm << ",yes," << (leg.is_long ? "buy" : "sell") << ','
-                  << contracts << ',' << q(entry_level) << ',' << q(leg.stop) << ',' << q(leg.target)
-                  << ',' << iso(dl) << '\n';
-            }
-            if (!replay) {
-                std::ofstream f(sdir / "fills.csv");
-                f << "session,model,hypothetical,side,qty,entry_utc,entry_px,exit_utc,exit_px,reason,"
-                     "gross,slip,fees,net,note\n";
-                f << r.trade_date << ",level_assumption,yes," << (leg.is_long ? "buy" : "sell") << ','
-                  << contracts << ',' << iso(leg.entry_ts) << ',' << q(entry_fill) << ','
-                  << iso(leg.exit_ts) << ',' << q(exit_fill) << ',' << leg.exit_reason << ','
-                  << q(gross) << ',' << q(slip_pts * 2 * multiplier * contracts) << ',' << q(fees) << ','
-                  << q(net) << ",frozen rule assumes the fill at the level\n";
-                const double net_decision =
-                    (leg.exit_ref - sig.decision_price) * dir_sign * multiplier * contracts -
-                    slip_pts * 2.0 * multiplier * contracts - fees;
-                f << r.trade_date << ",delayed_feed,yes," << (leg.is_long ? "buy" : "sell") << ','
-                  << contracts << ',' << iso(sig.decision_ts) << ',' << q(sig.decision_price) << ','
-                  << iso(leg.exit_ts) << ',' << q(exit_fill) << ',' << leg.exit_reason << ','
-                  << q((leg.exit_ref - sig.decision_price) * dir_sign * multiplier * contracts) << ','
-                  << q(slip_pts * 2 * multiplier * contracts) << ',' << q(fees) << ','
-                  << (level_gone ? "nan" : q(net_decision)) << ','
-                  << (level_gone ? "missed: the level was already through the stop by the time the bar arrived"
-                                 : "entered at the first price the delayed feed allowed")
-                  << '\n';
+                f << "session,arm,hypothetical,side,contracts,entry_level,stop,target,deadline_utc,"
+                     "validity\n";
+                f << r.trade_date << ',' << arm << ",yes," << (is_long ? "buy" : "sell") << ','
+                  << contracts << ',' << q(retro_entry) << ',' << q(agrees ? leg.stop : 0.0) << ','
+                  << q(agrees ? leg.target : 0.0) << ',' << iso(dl) << ",reference only - not sent\n";
             }
 
-            // ---- rules layer (the frozen evaluation) --------------------------------------
+            // ---- retrospective accounting (labelled) --------------------------------------
             const double balance_at_entry = sim.status().balance;
             double session_low_equity = balance_at_entry;
-            if (!replay) {
+            if (!replay && agrees) {
                 std::ofstream f(sdir / "marks.csv");
-                f << "utc,close,equity\n";
-                for (const auto &b : own) {
+                f << "utc,close,equity_retrospective\n";
+                for (const auto &b : retro) {
                     if (b.ts < leg.entry_ts || b.ts > leg.exit_ts)
                         continue;
-                    const double adverse = leg.is_long ? b.low : b.high;
-                    const double low_eq = balance_at_entry + (adverse - entry_fill) * dir_sign * multiplier * contracts;
+                    const double adverse = is_long ? b.low : b.high;
+                    const double low_eq =
+                        balance_at_entry + (adverse - retro_entry) * dir_sign * multiplier * contracts;
                     session_low_equity = std::min(session_low_equity, low_eq);
                     f << iso(b.ts) << ',' << q(b.close) << ',' << q(low_eq) << '\n';
                 }
             }
 
-            for (const auto &b : own) {
-                if (b.ts >= leg.entry_ts)
-                    break;
-                sim.mark(b.ts, b.close);
-            }
-            sim.fill(leg.entry_ts, leg.is_long, contracts, entry_fill);
-            for (const auto &b : own)
-                if (b.ts == leg.entry_ts) {
-                    sim.extremes(b.ts, b.high, b.low);
-                    break;
+            if (agrees) {
+                const double entry_fill = retro_entry + dir_sign * slip_pts;
+                const double exit_fill = retro_exit - dir_sign * slip_pts;
+                for (const auto &b : retro) {
+                    if (b.ts >= leg.entry_ts)
+                        break;
+                    sim.mark(b.ts, b.close);
                 }
-            for (const auto &b : own) {
-                if (b.ts <= leg.entry_ts)
-                    continue;
-                sim.extremes(b.ts, b.high, b.low);
-                if (b.ts >= leg.exit_ts)
-                    break;
+                sim.fill(leg.entry_ts, is_long, contracts, entry_fill);
+                for (const auto &b : retro)
+                    if (b.ts == leg.entry_ts) {
+                        sim.extremes(b.ts, b.high, b.low);
+                        break;
+                    }
+                for (const auto &b : retro) {
+                    if (b.ts <= leg.entry_ts)
+                        continue;
+                    sim.extremes(b.ts, b.high, b.low);
+                    if (b.ts >= leg.exit_ts)
+                        break;
+                }
+                if (sim.status().position != 0)
+                    sim.fill(leg.exit_ts, !is_long, contracts, exit_fill);
             }
-            if (sim.status().position != 0)
-                sim.fill(leg.exit_ts, !leg.is_long, contracts, exit_fill);
             sim.finish(dl);
             const auto st = sim.status();
 
             if (!replay) {
                 std::ofstream f(sdir / "outcome.json");
                 f << "{\n"
-                  << "  \"session\": \"" << r.trade_date << "\",\n"
-                  << "  \"arm\": \"" << arm << "\",\n"
-                  << "  \"hypothetical\": true,\n"
-                  << "  \"traded\": true,\n"
-                  << "  \"side\": \"" << (leg.is_long ? "long" : "short") << "\",\n"
-                  << "  \"entry_utc\": \"" << iso(leg.entry_ts) << "\",\n"
-                  << "  \"exit_utc\": \"" << iso(leg.exit_ts) << "\",\n"
-                  << "  \"reason\": \"" << leg.exit_reason << "\",\n"
-                  << "  \"net\": " << q(net) << ",\n"
-                  << "  \"balance\": " << q(st.balance) << ",\n"
-                  << "  \"threshold\": " << q(st.mll) << ",\n"
-                  << "  \"session_low_equity\": " << q(session_low_equity) << ",\n"
-                  << "  \"verdict\": \"" << st.verdict << "\",\n"
+                  << "  \"session\": \"" << r.trade_date << "\",\n  \"arm\": \"" << arm << "\",\n"
+                  << "  \"hypothetical\": true,\n  \"traded\": true,\n  \"side\": \""
+                  << (is_long ? "long" : "short") << "\",\n"
+                  << "  \"execution\": \"unknown\",\n"
+                  << "  \"retrospective\": {\n"
+                  << "    \"entry_utc\": \"" << (agrees ? iso(leg.entry_ts) : "") << "\",\n"
+                  << "    \"exit_utc\": \"" << (agrees ? iso(leg.exit_ts) : "") << "\",\n"
+                  << "    \"reason\": \"" << (agrees ? leg.exit_reason : "disagrees with replay") << "\",\n"
+                  << "    \"entry_level\": " << q(retro_entry) << ",\n"
+                  << "    \"net\": " << q(retro_net) << ",\n"
+                  << "    \"note\": \"what the backtest would have assumed; not a fill\"\n  },\n"
+                  << "  \"prospective\": {\n"
+                  << "    \"trigger_bar_utc\": \"" << iso(rp.trigger_market_ts) << "\",\n"
+                  << "    \"signal_knowable_utc\": \"" << iso(rp.signal_utc) << "\",\n"
+                  << "    \"price_then\": " << q(rp.trigger_close) << ",\n"
+                  << "    \"signed_diff_points\": " << q(signed_diff) << ",\n"
+                  << "    \"abs_diff_points\": " << q(std::fabs(signed_diff)) << ",\n"
+                  << "    \"trigger_matches_retrospective\": " << (agrees ? "true" : "false") << ",\n"
+                  << "    \"note\": \"positive signed_diff means adverse for this side\"\n  },\n"
+                  << "  \"deadline\": {\n"
+                  << "    \"utc\": \"" << iso(dl) << "\",\n"
+                  << "    \"bar_held\": \"" << (dv.any ? iso(dv.latest_market_ts) : "") << "\",\n"
+                  << "    \"price_held\": " << (dv.any ? q(dv.latest_close) : std::string("null")) << ",\n"
+                  << "    \"staleness_s\": " << dv.staleness_s << ",\n"
+                  << "    \"note\": \"newest bar actually received by the deadline; not executable\"\n  },\n"
                   << "  \"bars_expected\": " << expected << ",\n"
                   << "  \"bars_received\": " << received << ",\n"
+                  << "  \"bars_missing\": " << missing.size() << ",\n"
                   << "  \"data_complete\": " << (expected == received ? "true" : "false") << ",\n"
-                  << "  \"signal_decision_utc\": \"" << iso(sig.decision_ts) << "\",\n"
-                  << "  \"decision_slip_points\": " << q(delay_slip) << ",\n"
-                  << "  \"missed_on_delayed_feed\": " << (level_gone ? "true" : "false") << "\n"
-                  << "}\n";
-            }
-
-            if (!replay) {
-                ledger_line += (leg.is_long ? "long" : "short") + std::string(",") + iso(leg.entry_ts) +
-                               "," + iso(leg.exit_ts) + "," + q(net) + "," + leg.exit_reason;
-                ledger << ledger_line << '\n';
+                  << "  \"accounting\": \"retrospective_only\",\n"
+                  << "  \"balance\": " << q(st.balance) << ",\n"
+                  << "  \"threshold\": " << q(st.mll) << ",\n"
+                  << "  \"verdict\": \"" << st.verdict << "\"\n}\n";
+                ledger << r.trade_date << ',' << arm << ',' << (is_long ? "long" : "short") << ','
+                       << (agrees ? iso(leg.entry_ts) : "") << ','
+                       << (agrees ? iso(leg.exit_ts) : "") << ',' << q(retro_net) << ",unknown,"
+                       << (agrees ? "reference computed from the level assumption"
+                                  : "replay disagreed with the retrospective plan")
+                       << '\n';
                 ++processed;
             }
 
-            // Stop as soon as the firm's verdict is reached: the remaining sessions are not
-            // part of this evaluation.
             if ((st.passed || st.failed) && !replay) {
                 std::ofstream f(dir / "verdict.json");
                 f << "{\n  \"arm\": \"" << arm << "\",\n  \"session\": \"" << r.trade_date << "\",\n"
                   << "  \"utc\": \"" << iso(dl) << "\",\n  \"verdict\": \"" << st.verdict << "\",\n"
                   << "  \"balance\": " << q(st.balance) << ",\n  \"threshold\": " << q(st.mll)
-                  << ",\n  \"hypothetical\": true\n}\n";
+                  << ",\n  \"hypothetical\": true,\n  \"accounting\": \"retrospective_only\"\n}\n";
             }
             if (st.passed || st.failed)
                 break;
@@ -463,16 +514,16 @@ int main(int argc, char **argv) {
         {
             std::ofstream f(dir / "state.json");
             f << "{\n  \"arm\": \"" << arm << "\",\n  \"as_of\": \"" << iso(as_of) << "\",\n"
-              << "  \"feed_lag_s\": " << lag_s << ",\n  \"bar_interval_s\": " << interval << ",\n"
-              << "  \"bars_sha256_pending\": false,\n  \"sessions_processed\": " << processed
+              << "  \"bar_interval_s\": " << interval << ",\n  \"sessions_processed\": " << processed
               << ",\n  \"sessions_already_done\": " << already << ",\n  \"sessions_not_yet_due\": "
               << not_yet << ",\n  \"sessions_skipped\": " << skipped << ",\n  \"balance\": "
               << q(st.balance) << ",\n  \"threshold\": " << q(st.mll) << ",\n  \"verdict\": \""
-              << st.verdict << "\"\n}\n";
+              << st.verdict << "\",\n  \"execution\": \"unknown\",\n  \"accounting\": "
+                 "\"retrospective_only\"\n}\n";
         }
         std::cout << "arm=" << arm << " processed=" << processed << " already=" << already
-                  << " not_yet=" << not_yet << " skipped=" << skipped << " balance=" << q(st.balance)
-                  << " threshold=" << q(st.mll) << " verdict=" << st.verdict << '\n';
+                  << " not_yet=" << not_yet << " skipped=" << skipped << " retro_balance="
+                  << q(st.balance) << " verdict=" << st.verdict << '\n';
         return 0;
     } catch (const std::exception &e) {
         std::cerr << "error: " << e.what() << '\n';

@@ -1,0 +1,21 @@
+{
+  "active": {
+    "label": "MNQ-2026-12",
+    "con_id": "815824267",
+    "expiry": "2026-12-18"
+  },
+  "next": {
+    "label": "MNQ-2027-03",
+    "con_id": "840227399",
+    "expiry": "2027-03-19"
+  },
+  "rule": {
+    "trigger": "next contract volume > active volume on two consecutive sessions",
+    "effective": "the following session's 17:00 CT open",
+    "fallback": "trade date 2026-12-15 open (three trading days before expiry)",
+    "no_position_crosses_seam": true,
+    "price_adjustment": "none; P&L is dollars per trade"
+  },
+  "decided_utc": null,
+  "note": "Active contract for the shadow collection. The roll decision is written here and in roll.csv at the moment it is made."
+}

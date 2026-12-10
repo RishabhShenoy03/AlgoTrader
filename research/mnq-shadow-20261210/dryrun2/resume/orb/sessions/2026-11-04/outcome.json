@@ -1,0 +1,14 @@
+{
+  "session": "2026-11-04",
+  "arm": "orb",
+  "hypothetical": true,
+  "traded": false,
+  "skip": "no breakout before the deadline",
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "bars_missing": 0,
+  "data_complete": true,
+  "deadline_bar_held": "2026-11-04T20:54:00Z",
+  "deadline_staleness_s": 900,
+  "execution": "unknown"
+}

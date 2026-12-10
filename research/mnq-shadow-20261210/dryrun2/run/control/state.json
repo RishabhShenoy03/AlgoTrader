@@ -1,0 +1,14 @@
+{
+  "arm": "control",
+  "as_of": "2026-12-09T00:00:00Z",
+  "bar_interval_s": 60,
+  "sessions_processed": 31,
+  "sessions_already_done": 0,
+  "sessions_not_yet_due": 0,
+  "sessions_skipped": 0,
+  "balance": 50430.56,
+  "threshold": 48635.04,
+  "verdict": "evaluating",
+  "execution": "unknown",
+  "accounting": "retrospective_only"
+}

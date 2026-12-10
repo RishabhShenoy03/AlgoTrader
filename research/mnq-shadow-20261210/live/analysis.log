@@ -1,0 +1,4 @@
+usage: prop_shadow --config FILE --schedule CSV --bars CSV --arm monday|orb|combined|control [--cost base|stressed] [--lag SECONDS] [--as-of YYYY-MM-DDTHH:MM:SSZ|now] --out DIR
+usage: prop_shadow --config FILE --schedule CSV --bars CSV --arm monday|orb|combined|control [--cost base|stressed] [--lag SECONDS] [--as-of YYYY-MM-DDTHH:MM:SSZ|now] --out DIR
+usage: prop_shadow --config FILE --schedule CSV --bars CSV --arm monday|orb|combined|control [--cost base|stressed] [--lag SECONDS] [--as-of YYYY-MM-DDTHH:MM:SSZ|now] --out DIR
+usage: prop_shadow --config FILE --schedule CSV --bars CSV --arm monday|orb|combined|control [--cost base|stressed] [--lag SECONDS] [--as-of YYYY-MM-DDTHH:MM:SSZ|now] --out DIR
