@@ -182,7 +182,7 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=%h/Desktop/projects/AlgoTrader
 Environment=LD_LIBRARY_PATH=%h/.local/share/algotrader/build-deps/usr/lib/aarch64-linux-gnu
-ExecStart=%h/Desktop/projects/AlgoTrader/build/ibkr/algotrader-shadow \
+ExecStart=%h/Desktop/projects/AlgoTrader/build/ibkr/prop_shadow \
   --config configs/prop-topstep-50k.conf \
   --schedule research/mnq-shadow-20261210/schedule/mnq-forward-sessions-20261210.csv \
   --bars %h/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/mnq-<contract>-1min.csv \
