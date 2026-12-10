@@ -243,8 +243,18 @@ int main(int argc, char **argv) {
                 if (b.ts >= s.open_ts && b.ts <= s.close_ts)
                     own.push_back(b);
             const auto leg = arms::plan(own, s, p);
+            // Feed the flat part of the session so the trading-day boundary is detected on the
+            // 17:00 CT bar it belongs to. Without this the day only rolls when the next trade's
+            // first bar arrives, which stamped an end-of-day pass at 09:33 CT the next morning.
+            for (const auto &b : own) {
+                if (leg.traded && b.ts >= leg.entry_ts)
+                    break;
+                sim.mark(b.ts, b.close);
+            }
             if (!leg.traded) {
                 ++skips[leg.skip];
+                // Still close the day: the trailing threshold and the pass check are daily.
+                sim.finish(arms::deadline_ts(s, p));
                 continue;
             }
 
@@ -322,6 +332,9 @@ int main(int argc, char **argv) {
             trades.push_back({r.trade_date, iso(leg.entry_ts), iso(leg.exit_ts), reason, leg.is_long,
                               leg.entry_ref, entry_fill, leg.stop, leg.target, leg.exit_ref, exit_price,
                               gross_rep, slip_rep, fees_rep, sim_delta});
+            // End the trading day at the firm's 15:10 CT cutoff (the arm exits at 15:09), so the
+            // day's balance is evaluated then and not at whatever bar happens to arrive next.
+            sim.finish(arms::deadline_ts(s, p));
             if (mode == "evaluation" && (sim.status().passed || sim.status().failed))
                 break;
         }

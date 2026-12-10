@@ -1,0 +1,2 @@
+arm,mode,cost,sessions_with_rows,trades,gross,slip,fees,net,worst_trade,win_rate,max_mtm_drawdown,sim_balance,sim_realised,sim_mll,verdict,reconciled,event_utc,event_equity,event_threshold,exits,skips
+control,evaluation,stressed,69,69,-1057.00,207.00,207.00,-1471.00,-106.00,26.09,1991.50,48529.00,-1471.00,48004.50,"evaluating",yes,,,,flatten:5 stop:46 target:18 ,""

@@ -1,0 +1,2 @@
+arm,mode,cost,sessions_with_rows,trades,gross,slip,fees,net,worst_trade,win_rate,max_mtm_drawdown,sim_balance,sim_realised,sim_mll,verdict,reconciled,event_utc,event_equity,event_threshold,exits,skips
+combined,evaluation,base,95,16,-688.00,43.50,19.84,-751.34,-722.74,37.50,2221.98,49248.66,-751.34,49265.52,"maximum loss limit breached",yes,2026-07-14T15:50:00Z,49249.280000,49265.520000,firm_liquidation:1 flatten:8 stop:6 target:1 ,"degenerate range:1 no bars:3 no breakout before the deadline:1 "

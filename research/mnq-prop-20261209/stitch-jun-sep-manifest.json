@@ -1,0 +1,49 @@
+{
+  "window": [
+    "2026-06-16",
+    "2026-09-18"
+  ],
+  "built_utc": "2026-12-10T12:09:14Z",
+  "one_min": {
+    "resolution": "1min",
+    "file": "bars/mnq-stitched-jun-sep-1min.csv",
+    "rows": 94500,
+    "sha256": "35b81189bad4f304c2f61380647486581aa42805aa399412b30cb35ca5cb0ff9",
+    "first": "2026-06-15T22:00:00Z",
+    "last": "2026-09-18T20:59:00Z",
+    "sessions_declared": 69,
+    "sessions_complete": 69,
+    "sessions_partial": [],
+    "sessions_missing": [],
+    "missing_minutes_total": 0,
+    "contracts": {
+      "jun": 770561201,
+      "sep": 793356225
+    },
+    "seams": [
+      "2026-06-16",
+      "2026-06-19"
+    ]
+  },
+  "five_min": {
+    "resolution": "5min",
+    "file": "bars/mnq-stitched-jun-sep-5min.csv",
+    "rows": 18900,
+    "sha256": "486b931600f50b8ce764136ef6e82599b8fb48384c480d35e22c7acf1193fe90",
+    "first": "2026-06-15T22:00:00Z",
+    "last": "2026-09-18T20:55:00Z",
+    "sessions_declared": 69,
+    "sessions_complete": 69,
+    "sessions_partial": [],
+    "sessions_missing": [],
+    "missing_minutes_total": 0,
+    "contracts": {
+      "jun": 770561201,
+      "sep": 793356225
+    },
+    "seams": [
+      "2026-06-16",
+      "2026-06-19"
+    ]
+  }
+}

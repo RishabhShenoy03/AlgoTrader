@@ -50,7 +50,10 @@ def main():
     for rel in ("bars/mnq-2026-12-1min-raw.csv", "bars/mnq-2026-12-5min-raw.csv",
                 "verification.json", "verification.md", "contracts.csv", "requests.csv",
                 "verify_mnq.py", "prepare_prop_input.py", "README.md",
-                "PREDECLARATION.md", "RESULTS.md", "AUDIT.md",
+                "PREDECLARATION.md", "RESULTS.md", "AUDIT.md", "ONE_MINUTE.md", "comparison.md",
+                "build_stitch_1min.py", "compare_resolutions.py", "stitch-jun-sep-manifest.json",
+                "bars/mnq-stitched-jun-sep-1min.csv", "bars/mnq-stitched-jun-sep-5min.csv",
+                "schedule/stitched-jun-sep-sessions.csv",
                 "build_stitch.py", "stitch-manifest.json",
                 "bars/mnq-stitched-jun-oct-5min.csv",
                 "schedule/stitched-jun-oct-sessions.csv",
@@ -86,7 +89,9 @@ def main():
         "files": files,
         "probes_on_disk": probes,
         "arms": sorted(os.path.relpath(os.path.join(dp, f), ROOT)
-                       for root in ("arms", "arms-jun-oct", "arms-policy", "arms-jun-oct-policy")
+                       for root in ("arms", "arms-jun-oct", "arms-policy", "arms-jun-oct-policy",
+                     "arms-jun-sep-1min", "arms-jun-sep-5min", "arms-jun-sep-policy",
+                     "arms-jun-oct-preserved", "arms-novdec-rerun")
                        for dp, _, fs in os.walk(os.path.join(ROOT, root))
                        for f in fs if f.endswith(".csv")),
         "exchange_schedule": {
