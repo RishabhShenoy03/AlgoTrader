@@ -1,0 +1,6 @@
+con_id,symbol,sec_type,exchange,currency,expiry,multiplier,min_tick,trading_class,time_zone,role,source,retrieved_utc
+815824267,MNQ,FUT,CME,USD,2026-12-18,2,0.25,MNQ,US/Central,front month for the Oct 26 - Dec 18 2026 window,IBKR reqContractDetails,2026-12-09T20:20:00Z
+840227399,MNQ,FUT,CME,USD,2027-03-19,2,0.25,MNQ,US/Central,next quarterly (post-roll),IBKR reqContractDetails,2026-12-09T20:20:00Z
+866514785,MNQ,FUT,CME,USD,2027-06-17,2,0.25,MNQ,US/Central,resolved for completeness,IBKR reqContractDetails,2026-12-09T20:20:00Z
+893091676,MNQ,FUT,CME,USD,2027-09-17,2,0.25,MNQ,US/Central,resolved for completeness,IBKR reqContractDetails,2026-12-09T20:20:00Z
+925800444,MNQ,FUT,CME,USD,2027-12-17,2,0.25,MNQ,US/Central,resolved for completeness,IBKR reqContractDetails,2026-12-09T20:20:00Z

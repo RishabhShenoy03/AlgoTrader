@@ -106,6 +106,9 @@ struct Summary {
     int long_entries{};
     int short_entries{};
     int skipped_ambiguous{};
+    int skipped_after_cutoff{};
+    int skipped_after_verdict{};
+    int rejected_entries{};
     int stop_exits{};
     int target_exits{};
     int close_exits{};
@@ -119,12 +122,17 @@ int main(int argc, char **argv) {
         const auto bars_path = arg(argc, argv, "--bars", "");
         if (config.empty() || bars_path.empty()) {
             std::cerr << "usage: prop_sim --config FILE --bars OHLC.csv [--out DIR] "
-                         "[--range-minutes 60] [--target-r 2] [--contracts 1]\n"
+                         "[--range-minutes 60] [--range-start-minutes 0] [--target-r 2] [--contracts 1]\n"
                          "bars CSV: timestamp,open,high,low,close (UTC ISO timestamps)\n";
             return 2;
         }
         Rules rules = load_rules(config);
+        if (arg(argc, argv, "--ignore-verdict", "no") == "yes")
+            rules.stop_at_verdict = false;
         const int range_minutes = std::stoi(arg(argc, argv, "--range-minutes", "60"));
+        // Where the initial balance starts, in minutes after the session open (17:00 CT).
+        // 0 = the futures session open; 930 = 09:30 ET cash open (08:30 CT).
+        const int range_start = std::stoi(arg(argc, argv, "--range-start-minutes", "0"));
         const double target_r = std::stod(arg(argc, argv, "--target-r", "2"));
         const int contracts = std::stoi(arg(argc, argv, "--contracts", "1"));
         const auto out = arg(argc, argv, "--out", "results/prop-sim");
@@ -174,13 +182,13 @@ int main(int argc, char **argv) {
                     m += 1440;
                 return m;
             }();
-            if (range_open && minutes_into < range_minutes) {
+            if (range_open && minutes_into >= range_start && minutes_into < range_start + range_minutes) {
                 range_high = std::max(range_high, b.high);
                 range_low = std::min(range_low, b.low);
                 sim.mark(b.ts, b.close);
                 continue;
             }
-            if (range_open) {
+            if (range_open && minutes_into >= range_start + range_minutes) {
                 range_open = false;
                 (void)range_end_ts;
             }
@@ -191,10 +199,14 @@ int main(int argc, char **argv) {
                 if (broke_up && broke_down) {
                     // Bar data cannot order the two breaks; skip rather than pick one.
                     ++summary.skipped_ambiguous;
+                    traded_this_session = true;
                     sim.mark(b.ts, b.close);
                     continue;
                 }
                 if (broke_up || broke_down) {
+                    // One attempt per session, whether or not it is taken: otherwise every
+                    // later bar that is still outside the range fires another "entry".
+                    traded_this_session = true;
                     const double slip = rules.slippage_ticks * rules.tick_size;
                     pos.active = true;
                     pos.is_long = broke_up;
@@ -203,15 +215,30 @@ int main(int argc, char **argv) {
                         pos.entry = std::max(range_high, b.open) + slip;
                         pos.stop = range_low;
                         pos.target = pos.entry + target_r * (pos.entry - pos.stop);
-                        ++summary.long_entries;
                     } else {
                         pos.entry = std::min(range_low, b.open) - slip;
                         pos.stop = range_high;
                         pos.target = pos.entry - target_r * (pos.stop - pos.entry);
+                    }
+                    if (!sim.can_trade(b.ts)) {
+                        pos = {};
+                        if (sim.status().passed || sim.status().failed)
+                            ++summary.skipped_after_verdict;   // evaluation already decided
+                        else
+                            ++summary.skipped_after_cutoff;    // past the firm's entry cutoff
+                        sim.mark(b.ts, b.close);
+                        continue;
+                    }
+                    sim.fill(b.ts, pos.is_long, contracts, pos.entry);
+                    if (sim.status().position == 0) {
+                        // The rules layer refused the fill; do not pretend to hold it.
+                        pos = {};
+                        ++summary.rejected_entries;
+                    } else if (pos.is_long) {
+                        ++summary.long_entries;
+                    } else {
                         ++summary.short_entries;
                     }
-                    traded_this_session = true;
-                    sim.fill(b.ts, pos.is_long, contracts, pos.entry);
                 }
             }
 
@@ -263,8 +290,9 @@ int main(int argc, char **argv) {
             s << "- Source: " << rules.source << "\n";
             s << "- Bars: " << bars_path << " (" << bars.size() << " bars, " << summary.sessions
               << " sessions)\n";
-            s << "- Strategy: 60-minute opening range breakout, " << target_r << "R target, "
-              << contracts << " contract(s)\n\n";
+            s << "- Strategy: " << range_minutes << "-minute initial balance from +" << range_start
+              << " min after the session open (" << (range_start == 0 ? "17:00 CT" : "declared anchor")
+              << "), breakout entry, " << target_r << "R target, " << contracts << " contract(s)\n\n";
             s << "| Metric | Value |\n| --- | ---: |\n";
             s << "| Verdict | " << st.verdict << " |\n";
             s << "| Balance | " << st.balance << " |\n";
@@ -276,7 +304,10 @@ int main(int argc, char **argv) {
               << " |\n";
             s << "| Exits stop/target/close | " << summary.stop_exits << " / " << summary.target_exits
               << " / " << summary.close_exits << " |\n";
-            s << "| Skipped (both sides broke in one bar) | " << summary.skipped_ambiguous << " |\n\n";
+            s << "| Skipped (both sides broke in one bar) | " << summary.skipped_ambiguous << " |\n";
+            s << "| Skipped (breakout after the entry cutoff) | " << summary.skipped_after_cutoff << " |\n";
+            s << "| Skipped (evaluation already decided) | " << summary.skipped_after_verdict << " |\n";
+            s << "| Entries refused by the rules layer | " << summary.rejected_entries << " |\n\n";
             s << "Bar data cannot order intrabar extremes: an open position is judged on its adverse\n";
             s << "extreme first, and a stop that gaps fills at the bar open, worse than the trigger.\n";
             s << "This is a simulation of published rules, not the firm's platform, and not a payout.\n";

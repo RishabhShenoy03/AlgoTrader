@@ -1,0 +1,13 @@
+id,contract_con_id,purpose,bar_size,duration,end_utc,use_rth,output_dir,bars,first_utc,last_utc,outcome,note
+1,840227399,entitlement probe,1 min,1 D,2026-12-08T23:00:00Z,0,probe-1min,1380,2026-12-07T23:00:00Z,2026-12-08T21:59:00Z,ok,first 1-minute request on this login
+2,840227399,depth probe,1 min,30 D,2026-12-08T23:00:00Z,0,probe-1min-30d,42313,2026-10-26T22:00:00Z,2026-12-08T21:59:00Z,ok,first attempt timed out at the adapter's 15 s limit; re-run with --timeout 150
+3,840227399,depth probe 5-minute,5 mins,6 M,2026-12-08T23:00:00Z,0,probe-5min-6m,30231,2026-06-15T00:00:00Z,2026-12-08T21:55:00Z,ok,deferred contract: 53% flat bars
+4,840227399,depth probe older,1 min,30 D,2026-11-01T00:00:00Z,0,probe-1min-old,41391,2026-09-20T22:00:00Z,2026-10-30T20:59:00Z,ok,
+5,840227399,depth probe older still,1 min,30 D,2026-09-01T00:00:00Z,0,probe-1min-older,36604,2026-07-22T04:56:00Z,2026-08-31T23:59:00Z,ok,
+6,840227399,depth probe June,1 min,30 D,2026-06-01T00:00:00Z,0,probe-1min-jun,5423,2026-04-21T15:47:00Z,2026-05-28T20:59:00Z,ok,partial sessions: 1-minute history is not complete this far back
+7,840227399,depth probe July,1 min,30 D,2026-07-15T00:00:00Z,0,probe-1min-jul,15007,2026-06-05T18:26:00Z,2026-07-14T20:59:00Z,ok,partial sessions: ~536 bars/session against 1380 expected
+8,840227399,long-range 5-minute probe,5 mins,1 Y,2026-12-08T23:00:00Z,0,probe-5min-1y,0,,,failed,client-side timeout at 200 s; response too large for this adapter, not an IBKR refusal
+9,815824267,contract-specificity check,1 min,1 D,2026-12-08T23:00:00Z,0,probe-1min-dec-contract,1380,2026-12-07T23:00:00Z,2026-12-08T21:59:00Z,ok,
+10,815824267,front-month 1-minute sample,1 min,30 D,2026-12-08T23:00:00Z,0,probe-1min-front,42315,2026-10-26T22:00:00Z,2026-12-08T21:59:00Z,ok,PRIMARY sample
+11,815824267,front-month 5-minute sample,5 mins,3 M,2026-12-08T23:00:00Z,0,probe-5min-front,17571,2026-09-09T22:00:00Z,2026-12-08T21:55:00Z,ok,
+12,,contract resolution attempt,na,na,na,na,na,0,,,failed,exchange SMART: IBKR error 200; exchange GLOBEX: IBKR error 200; CME succeeds

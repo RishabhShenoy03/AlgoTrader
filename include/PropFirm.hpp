@@ -48,6 +48,9 @@ struct Rules {
     int session_close_minute{15 * 60 + 10};
     int no_new_after_minute{15 * 60 + 8};
     bool flatten_at_close{true};
+    // A real evaluation ends when the verdict is reached. For measuring a strategy over a
+    // whole sample you need the opposite, and the choice must be explicit.
+    bool stop_at_verdict{true};
     double commission_per_contract_side{0.0};
     double exchange_fee_per_contract_side{0.0};
     double slippage_ticks{0.0};

@@ -102,6 +102,7 @@ Rules load_rules(const std::string &path) {
         else if (key == "session_close_minute") r.session_close_minute = std::stoi(value);
         else if (key == "no_new_after_minute") r.no_new_after_minute = std::stoi(value);
         else if (key == "flatten_at_close") r.flatten_at_close = parse_bool(value);
+        else if (key == "stop_at_verdict") r.stop_at_verdict = parse_bool(value);
         else if (key == "commission_per_contract_side") r.commission_per_contract_side = number();
         else if (key == "exchange_fee_per_contract_side") r.exchange_fee_per_contract_side = number();
         else if (key == "slippage_ticks") r.slippage_ticks = number();
@@ -153,7 +154,7 @@ void Simulator::log(std::int64_t ts, const std::string &kind, const std::string 
 }
 
 bool Simulator::can_trade(std::int64_t ts) const {
-    if (failed_ || passed_ || day_locked_)
+    if (failed_ || (passed_ && rules_.stop_at_verdict) || day_locked_)
         return false;
     const int m = local_minute(ts);
     const bool in_session = m >= rules_.session_open_minute || m < rules_.session_close_minute;
@@ -306,17 +307,21 @@ void Simulator::fill(std::int64_t ts, bool buy, int contracts, double price) {
         log(ts, "reject", "invalid fill");
         return;
     }
-    if (failed_ || passed_) {
+    if (failed_ || (passed_ && rules_.stop_at_verdict)) {
         log(ts, "reject", "account is closed for evaluation: " + verdict_);
         return;
     }
-    if (!can_trade(ts)) {
+    const int projected = position_ + (buy ? contracts : -contracts);
+    // The session cutoff and the daily lock block NEW exposure only. Reducing or closing a
+    // position must always be possible, otherwise the last minutes of a session become
+    // un-exitable and a flatten has to be faked at the session boundary.
+    const bool reducing = position_ != 0 && std::abs(projected) < std::abs(position_);
+    if (!reducing && !can_trade(ts)) {
         log(ts, "reject", day_locked_ ? "daily loss lock" : "outside the allowed entry window");
         return;
     }
     const int cap = rules_.instrument_is_micro ? rules_.max_contracts_mini * rules_.micro_per_mini
                                                : rules_.max_contracts_mini;
-    const int projected = position_ + (buy ? contracts : -contracts);
     if (std::abs(projected) > cap) {
         log(ts, "reject", "contract limit " + std::to_string(cap));
         return;

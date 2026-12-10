@@ -89,6 +89,23 @@ closed better. A stop that gaps fills at the bar's open, worse than its trigger;
 is charged in the adverse direction. Both are tested. A bar that breaks both sides of the
 opening range is skipped rather than resolved arbitrarily.
 
+## MNQ data (pulled 2026-12-09)
+
+A read-only sample now exists under `research/mnq-prop-20261209/`: the Dec-2026 front month
+(con_id 815824267), 1-minute bars for 30 trading days (2026-10-26 → 2026-12-08, 42,315 bars)
+and 5-minute bars for three months, verified session-by-session against CME's published
+schedule (0 missing minutes, 0 duplicates, 0 bars outside a session, Thanksgiving early
+closes and the DST boundary both correct). Commands, hashes, contract strip and every
+request are in that directory's `README.md` and `manifest.json`.
+
+Two defects were found and fixed while replaying it: `Simulator::fill` refused **exits**
+after the entry cutoff (every fill was gated on `can_trade`), and the account stopped
+trading at the verdict, which silently truncates a research window. Both are covered by
+tests; `Rules::stop_at_verdict` / `--ignore-verdict yes` now makes the second explicit.
+
+What is still missing: a continuous series across the 2026-12-18 roll, and enough sessions
+to say anything about a strategy rather than about a fortnight of one regime.
+
 ## Data feasibility for MNQ/NQ
 
 - **Nothing local.** No MNQ/NQ instrument row or bar file exists under `instruments/`,

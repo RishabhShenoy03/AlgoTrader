@@ -1,0 +1,452 @@
+{
+  "assumptions": {
+    "commission_per_side": 0.37,
+    "cost_note": "costs are assumptions for the prop_sim run, not an IBKR commission schedule",
+    "exchange_fee_per_side": 0.25,
+    "initial_margin_note": "local simulator input, not a broker figure; no order was risk-checked against it",
+    "initial_margin_usd": 2600
+  },
+  "broker_notes": {
+    "market_data_type": "delayed entitlement (type 1 returns error 354 on this login); historical bars are served regardless",
+    "pacing": "6 requests / 2 s and 60 / 10 min per contract; identical requests inside 15 s are refused. 11 historical requests were made here, spaced by seconds, with no refusals",
+    "warning_2188": "IBKR 2188 'Up-to-the-second historical data requires additional subscription' appears on every request and does not block 1-minute or 5-minute bars"
+  },
+  "contracts": [
+    {
+      "con_id": "815824267",
+      "currency": "USD",
+      "exchange": "CME",
+      "expiry": "2026-12-18",
+      "min_tick": "0.25",
+      "multiplier": "2",
+      "retrieved_utc": "2026-12-09T20:20:00Z",
+      "role": "front month for the Oct 26 - Dec 18 2026 window",
+      "sec_type": "FUT",
+      "source": "IBKR reqContractDetails",
+      "symbol": "MNQ",
+      "time_zone": "US/Central",
+      "trading_class": "MNQ"
+    },
+    {
+      "con_id": "840227399",
+      "currency": "USD",
+      "exchange": "CME",
+      "expiry": "2027-03-19",
+      "min_tick": "0.25",
+      "multiplier": "2",
+      "retrieved_utc": "2026-12-09T20:20:00Z",
+      "role": "next quarterly (post-roll)",
+      "sec_type": "FUT",
+      "source": "IBKR reqContractDetails",
+      "symbol": "MNQ",
+      "time_zone": "US/Central",
+      "trading_class": "MNQ"
+    },
+    {
+      "con_id": "866514785",
+      "currency": "USD",
+      "exchange": "CME",
+      "expiry": "2027-06-17",
+      "min_tick": "0.25",
+      "multiplier": "2",
+      "retrieved_utc": "2026-12-09T20:20:00Z",
+      "role": "resolved for completeness",
+      "sec_type": "FUT",
+      "source": "IBKR reqContractDetails",
+      "symbol": "MNQ",
+      "time_zone": "US/Central",
+      "trading_class": "MNQ"
+    },
+    {
+      "con_id": "893091676",
+      "currency": "USD",
+      "exchange": "CME",
+      "expiry": "2027-09-17",
+      "min_tick": "0.25",
+      "multiplier": "2",
+      "retrieved_utc": "2026-12-09T20:20:00Z",
+      "role": "resolved for completeness",
+      "sec_type": "FUT",
+      "source": "IBKR reqContractDetails",
+      "symbol": "MNQ",
+      "time_zone": "US/Central",
+      "trading_class": "MNQ"
+    },
+    {
+      "con_id": "925800444",
+      "currency": "USD",
+      "exchange": "CME",
+      "expiry": "2027-12-17",
+      "min_tick": "0.25",
+      "multiplier": "2",
+      "retrieved_utc": "2026-12-09T20:20:00Z",
+      "role": "resolved for completeness",
+      "sec_type": "FUT",
+      "source": "IBKR reqContractDetails",
+      "symbol": "MNQ",
+      "time_zone": "US/Central",
+      "trading_class": "MNQ"
+    }
+  ],
+  "contracts_source": "IBKR reqContractDetails via `algotrader ibkr-contract --exchange CME`",
+  "environment": {
+    "account": "DUR3****2",
+    "client_ids": [
+      77,
+      78,
+      91
+    ],
+    "gateway": "IB Gateway paper, 127.0.0.1:4002",
+    "host": "rish",
+    "kernel": "6.18.50+rpt-rpi-2712",
+    "note": "client 91 is the GC quote sampler, untouched by this work"
+  },
+  "exchange_schedule": {
+    "independent_check": "sessions in verification.md were built from these rules, never from the bars",
+    "session": "CME Globex equity index: Sun 17:00 - Fri 16:00 CT, 60 minute break at 16:00 CT",
+    "sources": [
+      "https://www.cmegroup.com/trading-hours (retrieved 2026-12-09)",
+      "https://support.ninjatrader.com/s/article/2026-Holiday-Trading-Hours (retrieved 2026-12-09)",
+      "https://lpfutures.com/thanksgiving-2026-futures-trading-hours/ (retrieved 2026-12-09)"
+    ],
+    "thanksgiving_2026": "Thu 2026-11-26 halt 12:00 CT, reopen 17:00 CT; Fri 2026-11-27 close 12:15 CT",
+    "timezone": "America/Chicago (DST handled by the tz database, not by hand)"
+  },
+  "files": [
+    {
+      "bars": 42315,
+      "bytes": 2520790,
+      "first_utc": "2026-10-26T22:00:00Z",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "path": "bars/mnq-2026-12-1min-raw.csv",
+      "sha256": "f7b9ae8560c95ba00242eb83b2d5fb8cc126a9b79403318caf131b3072d2e5c3"
+    },
+    {
+      "bars": 17571,
+      "bytes": 1054804,
+      "first_utc": "2026-09-09T22:00:00Z",
+      "last_utc": "2026-12-08T21:55:00Z",
+      "path": "bars/mnq-2026-12-5min-raw.csv",
+      "sha256": "9710a59d59c25a0b53452169f112f937788fd546544a4ef325cdf813edabb9b0"
+    },
+    {
+      "bytes": 30044,
+      "path": "verification.json",
+      "sha256": "1158041c9d5e036fb3433a6b6c9233cb5f5142d77be28f8989b526f62c1ac55e"
+    },
+    {
+      "bytes": 4611,
+      "path": "verification.md",
+      "sha256": "231ce41801270696caf5f0d096d40c8dcab40e121de24ff1accf533b57725c0d"
+    },
+    {
+      "bytes": 791,
+      "path": "contracts.csv",
+      "sha256": "636b4630a4c23d8422dc91b39848dd54bf00ce2dbfaf7574f822342af5ea52ef"
+    },
+    {
+      "bytes": 2057,
+      "path": "requests.csv",
+      "sha256": "4073aeb7fd0908378277842704ff4b2019104929e4e06c4380572e7dd0580a98"
+    },
+    {
+      "bytes": 14380,
+      "path": "verify_mnq.py",
+      "sha256": "bbb981494473551df55e373694fa03cf9abe875ab94e4f69e4ced900491a9688"
+    },
+    {
+      "bytes": 1948,
+      "path": "prepare_prop_input.py",
+      "sha256": "9f016c052b8b9912ddd352c5de9aa1e4ac2c0b072dc07d584ffe262c859b74a2"
+    },
+    {
+      "bytes": 9605,
+      "path": "README.md",
+      "sha256": "dc3f664c7332d4eafd6bd83194395ac9a25f944305c55ea367026bec8074180a"
+    },
+    {
+      "bytes": 1977414,
+      "path": "bars/mnq-front-1min-cst.csv",
+      "sha256": "dacf3018fa81eaabd3f46b62720e315803f58bb4bdcd737e091c3bd1c110e0e1"
+    },
+    {
+      "bytes": 2302,
+      "path": "schedule/cme-equity-index-sessions.csv",
+      "sha256": "26c28452c84a49e930ce1fb2a1f7a5066dd9ada72e7cc3c2554cc00811ff4738"
+    }
+  ],
+  "generated_utc": "2026-12-10T10:48:31Z",
+  "limitations": [
+    "Every series is a single contract. There is no continuous front-month series and no roll handling.",
+    "The Dec-2026 contract expires 2026-12-18; data after that needs the Mar-2027 series, so any replay crossing the roll must stitch two contracts and record the seam.",
+    "1-minute history is complete for the returned 30-trading-day window but only partially available further back (see requests.csv ids 6 and 7).",
+    "5-minute history beyond ~3 months was not retrievable in one request (client timeout, id 8).",
+    "Bars are TRADES bars: a minute with no trade has no bar. In the liquid front month this did not occur (0 missing minutes), but it does occur in deferred months (27% zero-volume bars)."
+  ],
+  "probes_on_disk": [
+    {
+      "bars": 1380,
+      "bytes": 77506,
+      "first_utc": "2026-12-07T23:00:00Z",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "path": "probe-1min/bars.csv",
+      "sha256": "db1c432163e63d15af2b8d66a8872f39aad6b980627fa3e8f7b535c6011d3862"
+    },
+    {
+      "bars": 42313,
+      "bytes": 2354664,
+      "first_utc": "2026-10-26T22:00:00Z",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "path": "probe-1min-30d/bars.csv",
+      "sha256": "a01ec27d1bd9285191eed6f6a725f806b310c2ac22b5aaa2718c038747391c84"
+    },
+    {
+      "bars": 1380,
+      "bytes": 82047,
+      "first_utc": "2026-12-07T23:00:00Z",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "path": "probe-1min-dec-contract/bars.csv",
+      "sha256": "28f8e80cc6d59b96f5bf0d31e4dec5c189d50bc0a43ce2069a4ebd0d82eb577f"
+    },
+    {
+      "bars": 42315,
+      "bytes": 2520790,
+      "first_utc": "2026-10-26T22:00:00Z",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "path": "probe-1min-front/bars.csv",
+      "sha256": "f7b9ae8560c95ba00242eb83b2d5fb8cc126a9b79403318caf131b3072d2e5c3"
+    },
+    {
+      "bars": 15007,
+      "bytes": 763219,
+      "first_utc": "2026-06-05T18:26:00Z",
+      "last_utc": "2026-07-14T20:59:00Z",
+      "path": "probe-1min-jul/bars.csv",
+      "sha256": "680727aa608730367cc97e07fc157831c2205edb306c9d87af7698a5794ceecd"
+    },
+    {
+      "bars": 5423,
+      "bytes": 270214,
+      "first_utc": "2026-04-21T15:47:00Z",
+      "last_utc": "2026-05-28T20:59:00Z",
+      "path": "probe-1min-jun/bars.csv",
+      "sha256": "d6695d5a29981bfea8e72dfd2c27c8c6640eec64380d9dbde3551eabc0184d26"
+    },
+    {
+      "bars": 41391,
+      "bytes": 2300285,
+      "first_utc": "2026-09-20T22:00:00Z",
+      "last_utc": "2026-10-30T20:59:00Z",
+      "path": "probe-1min-old/bars.csv",
+      "sha256": "f00039493911dcd5c20326a7a5f3df5fae208a688e8c7ce087b37a526f4bec04"
+    },
+    {
+      "bars": 36604,
+      "bytes": 1936213,
+      "first_utc": "2026-07-22T04:56:00Z",
+      "last_utc": "2026-08-31T23:59:00Z",
+      "path": "probe-1min-older/bars.csv",
+      "sha256": "79bd7752133c16725d98e3b5835c0d8371e6a40c857f7d436d7e532d6215727c"
+    },
+    {
+      "bars": 30231,
+      "bytes": 1644941,
+      "first_utc": "2026-06-15T00:00:00Z",
+      "last_utc": "2026-12-08T21:55:00Z",
+      "path": "probe-5min-6m/bars.csv",
+      "sha256": "cac2c625506917162508186ade6f35f3a761790cd56b8cd053d10aa707d24e8a"
+    },
+    {
+      "bars": 17571,
+      "bytes": 1054804,
+      "first_utc": "2026-09-09T22:00:00Z",
+      "last_utc": "2026-12-08T21:55:00Z",
+      "path": "probe-5min-front/bars.csv",
+      "sha256": "9710a59d59c25a0b53452169f112f937788fd546544a4ef325cdf813edabb9b0"
+    }
+  ],
+  "purpose": "MNQ historical sample for a prop-firm rule replay; read-only, no orders",
+  "requests": [
+    {
+      "bar_size": "1 min",
+      "bars": "1380",
+      "contract_con_id": "840227399",
+      "duration": "1 D",
+      "end_utc": "2026-12-08T23:00:00Z",
+      "first_utc": "2026-12-07T23:00:00Z",
+      "id": "1",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "note": "first 1-minute request on this login",
+      "outcome": "ok",
+      "output_dir": "probe-1min",
+      "purpose": "entitlement probe",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "1 min",
+      "bars": "42313",
+      "contract_con_id": "840227399",
+      "duration": "30 D",
+      "end_utc": "2026-12-08T23:00:00Z",
+      "first_utc": "2026-10-26T22:00:00Z",
+      "id": "2",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "note": "first attempt timed out at the adapter's 15 s limit; re-run with --timeout 150",
+      "outcome": "ok",
+      "output_dir": "probe-1min-30d",
+      "purpose": "depth probe",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "5 mins",
+      "bars": "30231",
+      "contract_con_id": "840227399",
+      "duration": "6 M",
+      "end_utc": "2026-12-08T23:00:00Z",
+      "first_utc": "2026-06-15T00:00:00Z",
+      "id": "3",
+      "last_utc": "2026-12-08T21:55:00Z",
+      "note": "deferred contract: 53% flat bars",
+      "outcome": "ok",
+      "output_dir": "probe-5min-6m",
+      "purpose": "depth probe 5-minute",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "1 min",
+      "bars": "41391",
+      "contract_con_id": "840227399",
+      "duration": "30 D",
+      "end_utc": "2026-11-01T00:00:00Z",
+      "first_utc": "2026-09-20T22:00:00Z",
+      "id": "4",
+      "last_utc": "2026-10-30T20:59:00Z",
+      "note": "",
+      "outcome": "ok",
+      "output_dir": "probe-1min-old",
+      "purpose": "depth probe older",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "1 min",
+      "bars": "36604",
+      "contract_con_id": "840227399",
+      "duration": "30 D",
+      "end_utc": "2026-09-01T00:00:00Z",
+      "first_utc": "2026-07-22T04:56:00Z",
+      "id": "5",
+      "last_utc": "2026-08-31T23:59:00Z",
+      "note": "",
+      "outcome": "ok",
+      "output_dir": "probe-1min-older",
+      "purpose": "depth probe older still",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "1 min",
+      "bars": "5423",
+      "contract_con_id": "840227399",
+      "duration": "30 D",
+      "end_utc": "2026-06-01T00:00:00Z",
+      "first_utc": "2026-04-21T15:47:00Z",
+      "id": "6",
+      "last_utc": "2026-05-28T20:59:00Z",
+      "note": "partial sessions: 1-minute history is not complete this far back",
+      "outcome": "ok",
+      "output_dir": "probe-1min-jun",
+      "purpose": "depth probe June",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "1 min",
+      "bars": "15007",
+      "contract_con_id": "840227399",
+      "duration": "30 D",
+      "end_utc": "2026-07-15T00:00:00Z",
+      "first_utc": "2026-06-05T18:26:00Z",
+      "id": "7",
+      "last_utc": "2026-07-14T20:59:00Z",
+      "note": "partial sessions: ~536 bars/session against 1380 expected",
+      "outcome": "ok",
+      "output_dir": "probe-1min-jul",
+      "purpose": "depth probe July",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "5 mins",
+      "bars": "0",
+      "contract_con_id": "840227399",
+      "duration": "1 Y",
+      "end_utc": "2026-12-08T23:00:00Z",
+      "extra": "[' not an IBKR refusal']",
+      "first_utc": "",
+      "id": "8",
+      "last_utc": "",
+      "note": "client-side timeout at 200 s; response too large for this adapter",
+      "outcome": "failed",
+      "output_dir": "probe-5min-1y",
+      "purpose": "long-range 5-minute probe",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "1 min",
+      "bars": "1380",
+      "contract_con_id": "815824267",
+      "duration": "1 D",
+      "end_utc": "2026-12-08T23:00:00Z",
+      "first_utc": "2026-12-07T23:00:00Z",
+      "id": "9",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "note": "",
+      "outcome": "ok",
+      "output_dir": "probe-1min-dec-contract",
+      "purpose": "contract-specificity check",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "1 min",
+      "bars": "42315",
+      "contract_con_id": "815824267",
+      "duration": "30 D",
+      "end_utc": "2026-12-08T23:00:00Z",
+      "first_utc": "2026-10-26T22:00:00Z",
+      "id": "10",
+      "last_utc": "2026-12-08T21:59:00Z",
+      "note": "PRIMARY sample",
+      "outcome": "ok",
+      "output_dir": "probe-1min-front",
+      "purpose": "front-month 1-minute sample",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "5 mins",
+      "bars": "17571",
+      "contract_con_id": "815824267",
+      "duration": "3 M",
+      "end_utc": "2026-12-08T23:00:00Z",
+      "first_utc": "2026-09-09T22:00:00Z",
+      "id": "11",
+      "last_utc": "2026-12-08T21:55:00Z",
+      "note": "",
+      "outcome": "ok",
+      "output_dir": "probe-5min-front",
+      "purpose": "front-month 5-minute sample",
+      "use_rth": "0"
+    },
+    {
+      "bar_size": "na",
+      "bars": "0",
+      "contract_con_id": "",
+      "duration": "na",
+      "end_utc": "na",
+      "first_utc": "",
+      "id": "12",
+      "last_utc": "",
+      "note": "exchange SMART: IBKR error 200; exchange GLOBEX: IBKR error 200; CME succeeds",
+      "outcome": "failed",
+      "output_dir": "na",
+      "purpose": "contract resolution attempt",
+      "use_rth": "na"
+    }
+  ]
+}

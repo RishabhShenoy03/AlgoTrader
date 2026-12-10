@@ -137,6 +137,17 @@ void test_session_cutoff_and_forced_flatten() {
     check(sim.can_trade(at(kDayTwo)), "entries resume at the next session open");
 }
 
+void test_exit_is_never_blocked_by_the_entry_cutoff() {
+    Simulator sim(mnq_rules(), at(0));
+    const double cutoff = (1440 - 1080) + 909; // 15:09 local, past the 15:08 entry cutoff
+    sim.fill(at(cutoff - 4), true, 1, 20000);
+    check(sim.status().position == 1, "entry before the cutoff is accepted");
+    sim.fill(at(cutoff), false, 1, 20010);
+    check(sim.status().position == 0, "an exit after the entry cutoff is still accepted");
+    sim.fill(at(cutoff), true, 1, 20000);
+    check(sim.status().position == 0, "a new entry after the cutoff is refused");
+}
+
 void test_daily_loss_limit_is_not_a_breach() {
     Rules r = mnq_rules();
     r.daily_loss_limit = 500;
@@ -192,6 +203,20 @@ void test_minimum_trading_days() {
           "the pass verdict says the funded phase is separate");
 }
 
+void test_trading_can_continue_after_a_verdict() {
+    Rules r = mnq_rules();
+    r.min_trading_days = 1;
+    r.stop_at_verdict = false;
+    Simulator sim(r, at(0));
+    sim.fill(at(1), true, 1, 20000);
+    sim.fill(at(2), false, 1, 21502); // +$3,004: target reached
+    sim.finish(at(3));
+    check(sim.status().passed, "the evaluation is still recorded as passed");
+    sim.fill(at(kDayTwo + 1), true, 1, 20000);
+    check(sim.status().position == 1,
+          "with stop_at_verdict off the sample keeps trading after the pass");
+}
+
 void test_fees_are_charged_per_side() {
     Simulator sim(mnq_rules(), at(0));
     sim.fill(at(1), true, 5, 20000);
@@ -231,10 +256,12 @@ int main() {
     test_static_threshold_never_moves();
     test_contract_limit();
     test_session_cutoff_and_forced_flatten();
+    test_exit_is_never_blocked_by_the_entry_cutoff();
     test_daily_loss_limit_is_not_a_breach();
     test_stop_fills_worse_than_trigger();
     test_consistency_raises_the_target();
     test_minimum_trading_days();
+    test_trading_can_continue_after_a_verdict();
     test_fees_are_charged_per_side();
     test_funded_phase_is_separate();
     if (failures) {
