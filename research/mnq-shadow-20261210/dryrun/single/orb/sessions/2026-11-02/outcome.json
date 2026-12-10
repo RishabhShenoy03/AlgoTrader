@@ -1,0 +1,21 @@
+{
+  "session": "2026-11-02",
+  "arm": "orb",
+  "hypothetical": true,
+  "traded": true,
+  "side": "short",
+  "entry_utc": "2026-11-02T16:49:00Z",
+  "exit_utc": "2026-11-02T20:38:00Z",
+  "reason": "target",
+  "net": 1004.76,
+  "balance": 50972.80,
+  "threshold": 48972.80,
+  "session_low_equity": 49874.04,
+  "verdict": "evaluating",
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "data_complete": true,
+  "signal_decision_utc": "2026-11-02T17:00:00Z",
+  "decision_slip_points": -15.50,
+  "missed_on_delayed_feed": false
+}

@@ -1,0 +1,10 @@
+{
+  "session": "2026-11-04",
+  "arm": "combined",
+  "traded": false,
+  "skip": "no breakout before the deadline",
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "data_complete": true,
+  "hypothetical": true
+}

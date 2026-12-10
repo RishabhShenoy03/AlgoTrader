@@ -1,0 +1,21 @@
+{
+  "session": "2026-10-28",
+  "arm": "orb",
+  "hypothetical": true,
+  "traded": true,
+  "side": "long",
+  "entry_utc": "2026-10-28T18:36:00Z",
+  "exit_utc": "2026-10-28T20:09:00Z",
+  "reason": "flatten",
+  "net": 35.26,
+  "balance": 50277.52,
+  "threshold": 48277.52,
+  "session_low_equity": 49979.26,
+  "verdict": "evaluating",
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "data_complete": true,
+  "signal_decision_utc": "2026-10-28T18:47:00Z",
+  "decision_slip_points": 36.75,
+  "missed_on_delayed_feed": false
+}

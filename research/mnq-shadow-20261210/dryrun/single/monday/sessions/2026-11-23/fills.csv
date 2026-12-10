@@ -1,0 +1,3 @@
+session,model,hypothetical,side,qty,entry_utc,entry_px,exit_utc,exit_px,reason,gross,slip,fees,net,note
+2026-11-23,level_assumption,yes,buy,1,2026-11-23T15:30:00Z,27011.75,2026-11-23T15:43:00Z,26961.25,stop,-100.00,1.00,1.24,-102.24,frozen rule assumes the fill at the level
+2026-11-23,delayed_feed,yes,buy,1,2026-11-23T15:41:00Z,27064.25,2026-11-23T15:43:00Z,26961.25,stop,-205.50,1.00,1.24,nan,missed: the level was already through the stop by the time the bar arrived

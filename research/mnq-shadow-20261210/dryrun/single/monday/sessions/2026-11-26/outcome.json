@@ -1,0 +1,10 @@
+{
+  "session": "2026-11-26",
+  "arm": "monday",
+  "traded": false,
+  "skip": "not a Monday",
+  "bars_expected": 1140,
+  "bars_received": 1140,
+  "data_complete": true,
+  "hypothetical": true
+}

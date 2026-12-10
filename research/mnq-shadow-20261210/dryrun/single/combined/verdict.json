@@ -1,0 +1,9 @@
+{
+  "arm": "combined",
+  "session": "2026-11-20",
+  "utc": "2026-11-20T21:09:00Z",
+  "verdict": "evaluation passed (funded phase is separate and not a payout)",
+  "balance": 53430.68,
+  "threshold": 50000.00,
+  "hypothetical": true
+}

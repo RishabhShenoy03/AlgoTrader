@@ -1,0 +1,2 @@
+arm,mode,cost,sessions_with_rows,trades,gross,slip,fees,net,worst_trade,win_rate,max_mtm_drawdown,sim_balance,sim_realised,sim_mll,verdict,reconciled,event_utc,event_equity,event_threshold,exits,skips
+combined,research,base,31,29,4382.50,29.00,35.96,4317.54,-465.74,55.17,1364.22,54317.54,4317.54,50000.00,"evaluation passed (funded phase is separate and not a payout)",yes,2026-11-20T21:09:00Z,53430.680000,50000.000000,flatten:20 stop:6 target:3 ,"no breakout before the deadline:2 "

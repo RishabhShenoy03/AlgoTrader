@@ -1,0 +1,3 @@
+session,model,hypothetical,side,qty,entry_utc,entry_px,exit_utc,exit_px,reason,gross,slip,fees,net,note
+2026-11-06,level_assumption,yes,sell,1,2026-11-06T17:37:00Z,27035.50,2026-11-06T21:09:00Z,27114.00,flatten,-156.00,1.00,1.24,-158.24,frozen rule assumes the fill at the level
+2026-11-06,delayed_feed,yes,sell,1,2026-11-06T17:48:00Z,27036.50,2026-11-06T21:09:00Z,27114.00,flatten,-154.50,1.00,1.24,-156.74,entered at the first price the delayed feed allowed

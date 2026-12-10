@@ -150,17 +150,44 @@ int main(int argc, char **argv) {
             std::ifstream in(bars_path);
             std::string line;
             std::getline(in, line);
+            // Read the header, not the position: the raw IBKR export is
+            // `date,ticker,open,high,low,close,volume`, so a positional read put 1 in open and
+            // the high in close. The entry used max(range, open), which hid it, but a stop exit
+            // used min(stop, open) = 1 and booked a -59k trade on 2026-10-29.
+            std::vector<std::string> head;
+            {
+                std::istringstream hs(line);
+                std::string c;
+                while (std::getline(hs, c, ',')) {
+                    if (!c.empty() && c.back() == '\r')
+                        c.pop_back();
+                    head.push_back(c);
+                }
+            }
+            auto col = [&](std::initializer_list<const char *> names) -> std::size_t {
+                for (std::size_t i = 0; i < head.size(); ++i)
+                    for (const char *n : names)
+                        if (head[i] == n)
+                            return i;
+                throw std::runtime_error("bars: missing column");
+            };
+            const auto i_ts = col({"date", "timestamp", "time"});
+            const auto i_o = col({"open"}), i_h = col({"high"}), i_l = col({"low"}), i_c = col({"close"});
             while (std::getline(in, line)) {
                 if (line.empty())
                     continue;
                 std::istringstream ss(line);
-                std::string ts, o, h, l, c;
-                std::getline(ss, ts, ',');
-                std::getline(ss, o, ',');
-                std::getline(ss, h, ',');
-                std::getline(ss, l, ',');
-                std::getline(ss, c, ',');
-                bars.push_back({parse_utc(ts), std::stod(o), std::stod(h), std::stod(l), std::stod(c)});
+                std::vector<std::string> v;
+                std::string f;
+                while (std::getline(ss, f, ',')) {
+                    if (!f.empty() && f.back() == '\r')
+                        f.pop_back();
+                    v.push_back(f);
+                }
+                if (v.size() <= std::max({i_ts, i_o, i_h, i_l, i_c}))
+                    continue;
+                bars.push_back({parse_utc(v[i_ts]), std::stod(v[i_o]), std::stod(v[i_h]),
+                                std::stod(v[i_l]), std::stod(v[i_c])});
             }
         }
         std::sort(bars.begin(), bars.end(), [](const auto &a, const auto &b) { return a.ts < b.ts; });

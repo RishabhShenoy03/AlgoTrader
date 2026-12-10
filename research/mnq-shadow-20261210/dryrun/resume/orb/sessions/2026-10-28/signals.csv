@@ -1,0 +1,2 @@
+session,arm,signal,hypothetical,trigger_bar_utc,bar_end_utc,decision_utc,decision_price,feed_lag_s,detail
+2026-10-28,orb,long,yes,2026-10-28T18:36:00Z,2026-10-28T18:37:00Z,2026-10-28T18:47:00Z,29989.50,600,breakout_bar_close

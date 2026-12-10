@@ -1,0 +1,14 @@
+{
+  "arm": "orb",
+  "as_of": "2026-12-09T00:00:00Z",
+  "feed_lag_s": 600,
+  "bar_interval_s": 60,
+  "bars_sha256_pending": false,
+  "sessions_processed": 17,
+  "sessions_already_done": 0,
+  "sessions_not_yet_due": 0,
+  "sessions_skipped": 1,
+  "balance": 53011.92,
+  "threshold": 50000.00,
+  "verdict": "evaluation passed (funded phase is separate and not a payout)"
+}

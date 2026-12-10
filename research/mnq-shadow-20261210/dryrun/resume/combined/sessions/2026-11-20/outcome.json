@@ -1,0 +1,21 @@
+{
+  "session": "2026-11-20",
+  "arm": "combined",
+  "hypothetical": true,
+  "traded": true,
+  "side": "short",
+  "entry_utc": "2026-11-20T15:33:00Z",
+  "exit_utc": "2026-11-20T21:09:00Z",
+  "reason": "flatten",
+  "net": 1503.76,
+  "balance": 53430.68,
+  "threshold": 50000.00,
+  "session_low_equity": 51762.42,
+  "verdict": "evaluation passed (funded phase is separate and not a payout)",
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "data_complete": true,
+  "signal_decision_utc": "2026-11-20T15:44:00Z",
+  "decision_slip_points": -35.50,
+  "missed_on_delayed_feed": false
+}

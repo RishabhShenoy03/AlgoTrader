@@ -1,0 +1,14 @@
+{
+  "arm": "monday",
+  "as_of": "2026-12-09T00:00:00Z",
+  "feed_lag_s": 600,
+  "bar_interval_s": 60,
+  "bars_sha256_pending": false,
+  "sessions_processed": 3,
+  "sessions_already_done": 16,
+  "sessions_not_yet_due": 0,
+  "sessions_skipped": 12,
+  "balance": 49986.56,
+  "threshold": 48293.28,
+  "verdict": "evaluating"
+}

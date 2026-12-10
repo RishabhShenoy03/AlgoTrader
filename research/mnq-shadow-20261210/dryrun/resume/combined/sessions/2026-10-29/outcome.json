@@ -1,0 +1,21 @@
+{
+  "session": "2026-10-29",
+  "arm": "combined",
+  "hypothetical": true,
+  "traded": true,
+  "side": "long",
+  "entry_utc": "2026-10-29T15:30:00Z",
+  "exit_utc": "2026-10-29T20:01:00Z",
+  "reason": "stop",
+  "net": -448.74,
+  "balance": 49828.78,
+  "threshold": 48277.52,
+  "session_low_equity": 49655.02,
+  "verdict": "evaluating",
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "data_complete": true,
+  "signal_decision_utc": "2026-10-29T15:41:00Z",
+  "decision_slip_points": 24.25,
+  "missed_on_delayed_feed": false
+}
