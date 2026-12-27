@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -86,6 +87,14 @@ std::string q(double v, int prec = 2) {
     return buf;
 }
 
+bool outcome_flag(const std::filesystem::path &p, const std::string &needle) {
+    std::ifstream in(p);
+    if (!in)
+        return false;
+    const std::string s((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return s.find(needle) != std::string::npos;
+}
+
 std::vector<std::string> split_csv(const std::string &line) {
     std::vector<std::string> v;
     std::istringstream ss(line);
@@ -110,6 +119,7 @@ int main(int argc, char **argv) {
         const auto out_root = args(argc, argv, "--out", "results/shadow");
         const auto as_of_s = args(argc, argv, "--as-of", "now");
         const int contracts = std::stoi(args(argc, argv, "--contracts", "1"));
+        const std::int64_t grace_s = std::stoll(args(argc, argv, "--grace-minutes", "60")) * 60;
         if (config_path.empty() || schedule_path.empty() || obs_path.empty()) {
             std::cerr << "usage: prop_shadow --config FILE --schedule CSV --observations CSV --arm "
                          "monday|orb|combined|control [--cost base|stressed] "
@@ -150,7 +160,12 @@ int main(int argc, char **argv) {
 
         std::vector<shadow::ObservedBar> obs;
         {
-            std::ifstream in(obs_path);
+            int file_index = 0;
+            auto load_file = [&](const std::string &path) {
+            ++file_index;
+            std::ifstream in(path);
+            if (!in)
+                throw std::runtime_error("cannot open observations: " + path);
             std::string line;
             std::getline(in, line);
             const auto head = split_csv(line);
@@ -180,7 +195,20 @@ int main(int argc, char **argv) {
                 b.low = std::stod(v[i_lo]);
                 b.close = std::stod(v[i_cl]);
                 b.contract = v[i_c];
+                b.origin = file_index - 1;
                 obs.push_back(b);
+            }
+            };
+            std::size_t pos = 0;
+            while (pos <= obs_path.size()) {
+                const auto comma = obs_path.find(',', pos);
+                const auto one =
+                    obs_path.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+                if (!one.empty())
+                    load_file(one);
+                if (comma == std::string::npos)
+                    break;
+                pos = comma + 1;
             }
         }
         if (obs.empty())
@@ -230,12 +258,23 @@ int main(int argc, char **argv) {
         const double slip_pts = costs.slip_ticks * costs.tick_size;
         const double fees = 2.0 * (costs.commission + costs.fee) * contracts;
 
-        const bool ledger_header = !std::filesystem::exists(dir / "ledger.csv");
-        std::ofstream ledger(dir / "ledger.csv", std::ios::app);
-        if (ledger_header)
-            ledger << "session,arm,side,retro_entry_utc,retro_exit_utc,retro_net,execution,reason\n";
+        // One row per session, rebuilt from this map at the end: a repaired session replaces its
+        // row rather than appending a second one.
+        std::map<std::string, std::string> ledger_rows;
+        {
+            std::ifstream in(dir / "ledger.csv");
+            std::string line;
+            std::getline(in, line);
+            while (std::getline(in, line)) {
+                if (line.empty())
+                    continue;
+                auto v = split_csv(line);
+                if (!v.empty())
+                    ledger_rows[v[0]] = line;
+            }
+        }
 
-        int processed = 0, already = 0, not_yet = 0, skipped = 0;
+        int processed = 0, already = 0, not_yet = 0, skipped = 0, repaired = 0;
         std::vector<shadow::ObservedBar> own;
 
         for (const auto &r : rows) {
@@ -246,31 +285,100 @@ int main(int argc, char **argv) {
             s.label = r.label;
             s.weekday = weekday_of(r.trade_date);
 
-            // Eligible only once every bar of the session, plus the feed delay, has been seen.
-            const std::int64_t last_receipt = s.close_ts + interval;
-            if (last_receipt > as_of) {
+            // ---- gather this session's bars, grouped by contract ---------------------------
+            std::map<std::string, std::vector<shadow::ObservedBar>> by_contract;
+            for (const auto &b : obs)
+                if (b.market_ts >= s.open_ts && b.market_ts < s.close_ts)
+                    by_contract[b.contract].push_back(b);
+            const std::int64_t expected = (s.close_ts - s.open_ts) / interval;
+
+            auto tidy = [](std::vector<shadow::ObservedBar> v) {
+                std::sort(v.begin(), v.end(), [](const auto &a, const auto &b) {
+                    return a.market_ts != b.market_ts ? a.market_ts < b.market_ts
+                                                      : a.observed_utc < b.observed_utc;
+                });
+                v.erase(std::unique(v.begin(), v.end(), [](const auto &a, const auto &b) {
+                            return a.market_ts == b.market_ts;
+                        }),
+                        v.end());
+                return v;
+            };
+
+            // A session's own feed (origin 0) decides it when one contract there holds every
+            // expected bar. An auxiliary feed is used only to complete a session the primary
+            // feed cannot, and two full sessions of different contracts are ambiguous.
+            bool reconstructed = false, ambiguous = false;
+            std::string contract_used;
+            own.clear();
+            auto complete_in = [&](int origin) {
+                std::vector<std::string> full;
+                for (auto &[name, v] : by_contract) {
+                    std::vector<shadow::ObservedBar> only;
+                    for (const auto &b : v)
+                        if (origin < 0 || b.origin == origin)
+                            only.push_back(b);
+                    if (static_cast<std::int64_t>(tidy(only).size()) == expected && !only.empty())
+                        full.push_back(name);
+                }
+                return full;
+            };
+            auto take = [&](const std::string &name, int origin) {
+                std::vector<shadow::ObservedBar> only;
+                for (const auto &b : by_contract[name])
+                    if (origin < 0 || b.origin == origin)
+                        only.push_back(b);
+                own = tidy(only);
+            };
+            const auto primary_full = complete_in(0);
+            if (primary_full.size() == 1) {
+                contract_used = primary_full[0];
+                take(contract_used, 0);
+            } else {
+                const auto any_full = complete_in(-1); // -1 means: ignore origin, use the union
+                if (any_full.size() == 1) {
+                    contract_used = any_full[0];
+                    take(contract_used, -1);
+                    reconstructed = true;
+                } else if (!any_full.empty()) {
+                    ambiguous = true;
+                }
+            }
+            // Mixed means the session's own feed carried more than one contract. An auxiliary
+            // feed holding the next contract is not mixing - it is the roll rule's volume data.
+            int primary_contracts = 0;
+            for (const auto &[name, v] : by_contract)
+                for (const auto &b : v)
+                    if (b.origin == 0) {
+                        ++primary_contracts;
+                        break;
+                    }
+            const bool mixed = primary_contracts > 1;
+            const bool unusable = contract_used.empty();
+
+            const std::int64_t received = static_cast<std::int64_t>(own.size());
+            const auto fd = shadow::finalize_decision(expected, received, as_of, s.close_ts, grace_s);
+            const bool recorded = done(r.trade_date);
+            const bool recorded_complete =
+                recorded && outcome_flag(dir / "sessions" / r.trade_date / "outcome.json",
+                                         "\"data_complete\": true");
+            if (!fd.finalize) {
                 ++not_yet;
                 continue;
             }
-            const bool replay = done(r.trade_date);
+            const bool repair = shadow::needs_repair(recorded_complete, fd.complete) && recorded;
+            const bool replay = recorded && !repair;
             if (replay)
                 ++already;
+            if (repair)
+                ++repaired;
 
-            own.clear();
-            for (const auto &b : obs)
-                if (b.market_ts >= s.open_ts && b.market_ts <= s.close_ts)
-                    own.push_back(b);
-            // Keep the FIRST observation of each market bar; a re-pull must not relabel it.
-            std::sort(own.begin(), own.end(), [](const auto &a, const auto &b) {
-                return a.market_ts != b.market_ts ? a.market_ts < b.market_ts
-                                                  : a.observed_utc < b.observed_utc;
-            });
-            own.erase(std::unique(own.begin(), own.end(),
-                                  [](const auto &a, const auto &b) { return a.market_ts == b.market_ts; }),
-                      own.end());
-
-            const std::int64_t expected = (s.close_ts - s.open_ts) / interval;
-            const std::int64_t received = static_cast<std::int64_t>(own.size());
+            const std::string meta =
+                std::string("  \"contract\": \"") + contract_used + "\",\n" +
+                "  \"mixed_session\": " + (mixed ? "true" : "false") + ",\n" +
+                "  \"reconstructed_single_contract\": " + (reconstructed ? "true" : "false") +
+                ",\n" + "  \"finalize_reason\": \"" + fd.why + "\"" +
+                (repair ? ",\n  \"repaired_utc\": \"" + iso(as_of) + "\"" : "") +
+                (repair ? ",\n  \"original_data_complete\": false" : "");
 
             arms::ArmParams p;
             if (arm == "monday" && s.weekday != 1) {
@@ -281,8 +389,10 @@ int main(int argc, char **argv) {
                     f << "{\n  \"session\": \"" << r.trade_date << "\",\n  \"arm\": \"" << arm
                       << "\",\n  \"hypothetical\": true,\n  \"traded\": false,\n  \"skip\": \"not a Monday\",\n"
                       << "  \"bars_expected\": " << expected << ",\n  \"bars_received\": " << received
-                      << ",\n  \"data_complete\": " << (expected == received ? "true" : "false") << "\n}\n";
-                    ledger << r.trade_date << ',' << arm << ",no_trade,,,unknown,not a Monday\n";
+                      << ",\n  \"data_complete\": " << (expected == received ? "true" : "false") << ",\n"
+                      << meta << "\n}\n";
+                    ledger_rows[r.trade_date] =
+                        r.trade_date + "," + arm + ",no_trade,,,unknown,not a Monday";
                     ++skipped;
                 }
                 continue;
@@ -347,9 +457,11 @@ int main(int argc, char **argv) {
                       << (expected == received ? "true" : "false") << ",\n  \"deadline_bar_held\": \""
                       << (dv.any ? iso(dv.latest_market_ts) : "") << "\",\n  \"deadline_staleness_s\": "
                       << dv.staleness_s << ",\n  \"execution\": \"unknown\",\n"
-                      << "  \"note\": \"the backtest would have traded; the delayed feed could not form the signal\"\n}\n";
+                      << "  \"note\": \"the backtest would have traded; the delayed feed could not form the signal\",\n"
+                      << meta << "\n}\n";
                 }
-                ledger << r.trade_date << ',' << arm << ",no_trade,,,unknown," << rp.why << '\n';
+                ledger_rows[r.trade_date] =
+                    r.trade_date + "," + arm + ",no_trade,,,unknown," + rp.why;
                 sim.finish(dl);
                 continue;
             }
@@ -457,7 +569,8 @@ int main(int argc, char **argv) {
                 std::ofstream f(sdir / "outcome.json");
                 f << "{\n"
                   << "  \"session\": \"" << r.trade_date << "\",\n  \"arm\": \"" << arm << "\",\n"
-                  << "  \"hypothetical\": true,\n  \"traded\": true,\n  \"side\": \""
+                  << "  \"hypothetical\": true,\n  \"traded\": true,\n"
+                  << meta << ",\n  \"side\": \""
                   << (is_long ? "long" : "short") << "\",\n"
                   << "  \"execution\": \"unknown\",\n"
                   << "  \"retrospective\": {\n"
@@ -489,12 +602,12 @@ int main(int argc, char **argv) {
                   << "  \"balance\": " << q(st.balance) << ",\n"
                   << "  \"threshold\": " << q(st.mll) << ",\n"
                   << "  \"verdict\": \"" << st.verdict << "\"\n}\n";
-                ledger << r.trade_date << ',' << arm << ',' << (is_long ? "long" : "short") << ','
-                       << (agrees ? iso(leg.entry_ts) : "") << ','
-                       << (agrees ? iso(leg.exit_ts) : "") << ',' << q(retro_net) << ",unknown,"
-                       << (agrees ? "reference computed from the level assumption"
-                                  : "replay disagreed with the retrospective plan")
-                       << '\n';
+                ledger_rows[r.trade_date] =
+                    r.trade_date + "," + arm + "," + (is_long ? "long" : "short") + "," +
+                    (agrees ? iso(leg.entry_ts) : "") + "," + (agrees ? iso(leg.exit_ts) : "") + "," +
+                    q(retro_net) + ",unknown," +
+                    (agrees ? "reference computed from the level assumption"
+                            : "replay disagreed with the retrospective plan");
                 ++processed;
             }
 
@@ -508,7 +621,12 @@ int main(int argc, char **argv) {
             if (st.passed || st.failed)
                 break;
         }
-        ledger.flush();
+        {
+            std::ofstream f(dir / "ledger.csv");
+            f << "session,arm,side,retro_entry_utc,retro_exit_utc,retro_net,execution,reason\n";
+            for (const auto &[d, line] : ledger_rows)
+                f << line << '\n';
+        }
 
         const auto st = sim.status();
         {

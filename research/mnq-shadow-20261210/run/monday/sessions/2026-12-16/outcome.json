@@ -1,0 +1,16 @@
+{
+  "session": "2026-12-16",
+  "arm": "monday",
+  "hypothetical": true,
+  "traded": false,
+  "skip": "not a Monday",
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "data_complete": true,
+  "contract": "MNQ-2027-03",
+  "mixed_session": false,
+  "reconstructed_single_contract": false,
+  "finalize_reason": "all expected bars received",
+  "repaired_utc": "2026-12-27T18:55:29Z",
+  "original_data_complete": false
+}

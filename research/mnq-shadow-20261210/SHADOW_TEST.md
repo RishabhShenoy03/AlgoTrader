@@ -163,3 +163,64 @@ reads CSV and writes files.
 - Anything about funded payouts: activation, funded rules and payout caps are not modelled.
 - One path per arm is not a probability, and this is one contract in one month.
 - The roll's volume comparison uses delayed bars; a late roll would price expiry-week liquidity.
+
+## 9. Repair of 2026-12-27: finalization and the roll
+
+Two defects in the December run, both fixed here; strategy rules, costs, the read-only posture
+and the 5-minute collection schedule are unchanged.
+
+**What was wrong**
+
+1. *Early finalization.* A session was finalized at `close + one bar`, so it was written at
+   ~22:05Z with the last five minutes still in flight (feed delay ~10 min). Every session was
+   recorded `1375/1380` (2026-12-24: `1150/1155`) and could never be corrected, because a
+   finalized session was replayed rather than revisited.
+2. *Mid-session roll.* The roll check counted any session row, including one fifteen minutes
+   old. It fired at 2026-12-14T23:15:14Z on five bars of 2026-12-15 and switched the contract
+   inside that session, leaving 5 bars of MNQ-2026-12 followed by 1,375 of MNQ-2027-03.
+
+**What changed**
+
+- `shadow::finalize_decision` — a session is final only when the calendar's expected bar count
+  has arrived (`bars_expected` from the schedule, so an early close expects 1,155). After a
+  grace period (default 60 minutes, `--grace-minutes`) an incomplete session is finalized *as
+  incomplete* and says so.
+- Repair path — a session recorded incomplete whose bars have since arrived is rewritten once,
+  stamped `repaired_utc`, and its ledger row is replaced in place. The ledger is rebuilt from one
+  row per session, so a repair cannot produce a duplicate.
+- Contract selection — a session's bars are grouped by contract. The session's own feed decides
+  it when one contract holds every expected bar; an auxiliary feed is used only to complete a
+  session the primary feed cannot. Two complete contracts on one session is ambiguous and is
+  excluded rather than guessed. `mixed_session` now means the session's own feed carried more
+  than one contract.
+- `scripts/mnq_shadow_roll.py` — volumes come only from sessions where BOTH contracts have their
+  full expected bar count; a decision is recorded as `pending_roll` with
+  `effective_open_utc` (the next session open) and applied only at that instant, before the
+  tick's collection. `roll.csv` now carries `effective_open_utc`, `applied_utc` and a note; the
+  historical row is preserved with the note that it was applied mid-session before the fix.
+
+**Preservation.** Everything before the repair is in `archive/pre-repair-20261227/` — the four
+run directories, `observed.csv`, `observed-next.csv`, `polls.csv`, the logs, `roll.csv`,
+`contract.json` and `SHA256SUMS`. The repaired records carry `"repaired_utc"` and
+`"original_data_complete": false`.
+
+**2026-12-15.** The main feed holds 5 bars of MNQ-2026-12 (23:00–23:04Z) and 1,375 of
+MNQ-2027-03; the next-contract feed holds the 5 missing MNQ-2027-03 bars for the same minutes,
+observed at 23:15:14Z. Union = 1,380 MNQ-2027-03 bars, none missing, so the session is
+reconstructed as a single contract and flagged `mixed_session: true`,
+`reconstructed_single_contract: true`. No bar was invented and every original arrival time is
+kept.
+
+**Effect on the records.** Bars 1375 → 1380 (2026-12-24: 1150 → 1155) on all ten sessions,
+`data_complete` false → true, contract recorded on each. Trades and nets are unchanged except
+**2026-12-24**, the early close, where the five missing bars contained the flatten bar
+(18:14Z): ORB and combined −312.74 → **−270.74** (+42.00). Every other row is identical, and
+the ledger now reconciles with the running balance to the cent.
+
+**Tests.** `shadow_tests` covers 45 checks, including: a session short of expected bars is not
+final; 1,150 of 1,155 is not final for an early close; after the grace period a session is final
+and incomplete, and is repaired only once its bars arrive; a complete record is never rewritten;
+a roll decided 15 minutes into a session takes effect at the next session open and never at the
+decision instant. Integration: a re-run of the repair reports `processed=0 already=10`, the
+ledger holds ten rows for ten sessions, and a synthetic two-session fixture rolls pending at
+23:00Z and applies only once that open has passed.

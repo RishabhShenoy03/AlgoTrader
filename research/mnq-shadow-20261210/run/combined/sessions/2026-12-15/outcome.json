@@ -1,0 +1,46 @@
+{
+  "session": "2026-12-15",
+  "arm": "combined",
+  "hypothetical": true,
+  "traded": true,
+  "contract": "MNQ-2027-03",
+  "mixed_session": true,
+  "reconstructed_single_contract": true,
+  "finalize_reason": "all expected bars received",
+  "repaired_utc": "2026-12-27T18:55:30Z",
+  "original_data_complete": false,
+  "side": "short",
+  "execution": "unknown",
+  "retrospective": {
+    "entry_utc": "2026-12-15T18:41:00Z",
+    "exit_utc": "2026-12-15T21:09:00Z",
+    "reason": "flatten",
+    "entry_level": 26185.25,
+    "net": 231.26,
+    "note": "what the backtest would have assumed; not a fill"
+  },
+  "prospective": {
+    "trigger_bar_utc": "2026-12-15T18:41:00Z",
+    "signal_knowable_utc": "2026-12-15T18:55:12Z",
+    "price_then": 26162.50,
+    "signed_diff_points": 22.75,
+    "abs_diff_points": 22.75,
+    "trigger_matches_retrospective": true,
+    "note": "positive signed_diff means adverse for this side"
+  },
+  "deadline": {
+    "utc": "2026-12-15T21:09:00Z",
+    "bar_held": "2026-12-15T20:54:00Z",
+    "price_held": 26138.00,
+    "staleness_s": 900,
+    "note": "newest bar actually received by the deadline; not executable"
+  },
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "bars_missing": 0,
+  "data_complete": true,
+  "accounting": "retrospective_only",
+  "balance": 50386.78,
+  "threshold": 48386.78,
+  "verdict": "evaluating"
+}

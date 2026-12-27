@@ -1,0 +1,3 @@
+session,arm,kind,side,trigger_bar_utc,signal_knowable_utc,price_then,level,signed_diff_points,abs_diff_points,note
+2026-12-16,combined,retrospective,short,2026-12-16T16:02:00Z,2026-12-16T16:02:00Z,26180.75,26177.25,-3.50,3.50,backtest assumes the fill at the level; not evidence about the market
+2026-12-16,combined,prospective,short,2026-12-16T16:02:00Z,2026-12-16T16:15:12Z,26180.75,26177.25,-3.50,3.50,price is the trigger bar's close, 792s old when first held

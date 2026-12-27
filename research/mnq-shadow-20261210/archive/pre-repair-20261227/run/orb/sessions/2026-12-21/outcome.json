@@ -1,0 +1,17 @@
+{
+  "session": "2026-12-21",
+  "arm": "orb",
+  "hypothetical": true,
+  "traded": false,
+  "skip": "no breakout before the deadline",
+  "retrospective_traded": false,
+  "retrospective_net": 0.00,
+  "bars_expected": 1380,
+  "bars_received": 1375,
+  "bars_missing": 5,
+  "data_complete": false,
+  "deadline_bar_held": "2026-12-21T20:54:00Z",
+  "deadline_staleness_s": 900,
+  "execution": "unknown",
+  "note": "the backtest would have traded; the delayed feed could not form the signal"
+}

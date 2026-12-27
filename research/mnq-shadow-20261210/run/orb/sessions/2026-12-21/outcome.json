@@ -1,0 +1,23 @@
+{
+  "session": "2026-12-21",
+  "arm": "orb",
+  "hypothetical": true,
+  "traded": false,
+  "skip": "no breakout before the deadline",
+  "retrospective_traded": false,
+  "retrospective_net": 0.00,
+  "bars_expected": 1380,
+  "bars_received": 1380,
+  "bars_missing": 0,
+  "data_complete": true,
+  "deadline_bar_held": "2026-12-21T20:54:00Z",
+  "deadline_staleness_s": 900,
+  "execution": "unknown",
+  "note": "the backtest would have traded; the delayed feed could not form the signal",
+  "contract": "MNQ-2027-03",
+  "mixed_session": false,
+  "reconstructed_single_contract": false,
+  "finalize_reason": "all expected bars received",
+  "repaired_utc": "2026-12-27T18:55:29Z",
+  "original_data_complete": false
+}

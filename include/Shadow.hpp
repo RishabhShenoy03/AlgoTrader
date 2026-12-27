@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace algo::shadow {
@@ -23,6 +24,7 @@ struct ObservedBar {
     std::int64_t observed_utc{}; // wall clock when this process first saw it
     double open{}, high{}, low{}, close{};
     std::string contract;        // con_id or symbol, so a roll is visible
+    int origin{0};               // 0 = the session's own feed, >0 = an auxiliary feed
 };
 
 // The bars a process holds at one instant, plus how stale the newest of them is.
@@ -164,6 +166,49 @@ inline std::vector<std::int64_t> missing_market_ts(const std::vector<ObservedBar
         if (!std::binary_search(have.begin(), have.end(), t))
             missing.push_back(t);
     return missing;
+}
+
+// A session is finalized when every bar the calendar expects has arrived - not when a fixed
+// clock offset says it should have. After a grace period an incomplete session is finalized as
+// incomplete so it is recorded, and a later poll can repair it.
+struct FinalizeDecision {
+    bool finalize{false};
+    bool complete{false};
+    std::string why;
+};
+
+inline FinalizeDecision finalize_decision(std::int64_t expected, std::int64_t received,
+                                          std::int64_t as_of, std::int64_t close_ts,
+                                          std::int64_t grace_s) {
+    FinalizeDecision d;
+    if (expected > 0 && received >= expected) {
+        d.finalize = true;
+        d.complete = true;
+        d.why = "all expected bars received";
+    } else if (as_of >= close_ts + grace_s) {
+        d.finalize = true;
+        d.complete = false;
+        d.why = "grace period elapsed with missing bars";
+    } else {
+        d.why = "waiting for expected bars";
+    }
+    return d;
+}
+
+// A roll decided at decision_ts takes effect at the next session open after it. Deciding during
+// a session must never switch the contract inside that session.
+inline std::int64_t roll_effective_ts(
+    const std::vector<std::pair<std::int64_t, std::int64_t>> &sessions, std::int64_t decision_ts) {
+    std::int64_t best = 0;
+    for (const auto &s : sessions)
+        if (s.first > decision_ts && (best == 0 || s.first < best))
+            best = s.first;
+    return best;
+}
+
+// Only a session recorded incomplete, whose bars have since all arrived, is rewritten.
+inline bool needs_repair(bool recorded_complete, bool now_complete) {
+    return !recorded_complete && now_complete;
 }
 
 } // namespace algo::shadow

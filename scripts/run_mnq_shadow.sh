@@ -49,7 +49,11 @@ python3 "$REPO/scripts/mnq_shadow_collect.py" \
   --client-id 91 \
   >>"$DIR/live/collect.log" 2>&1 || echo "collect failed (see collect.log)" >&2
 
-# Also collect the next contract, so the roll rule has both volumes. Missing next = no roll yet.
+# Roll first: a pending roll takes effect at the session open, so the collection that follows
+# already uses the new contract. Decisions are made only from complete sessions.
+python3 "$REPO/scripts/mnq_shadow_roll.py" --dir "$DIR" --schedule "$SCHEDULE" --apply \
+  >>"$DIR/live/roll.log" 2>&1 || true
+
 NEXT_LABEL=$(python3 -c "import json;d=json.load(open('$DIR/contract.json'));n=d.get('next');print(n['label'] if n else '')")
 NEXT_ID=$(python3 -c "import json;d=json.load(open('$DIR/contract.json'));n=d.get('next');print(n['con_id'] if n else '')")
 if [ -n "$NEXT_LABEL" ]; then
@@ -57,14 +61,18 @@ if [ -n "$NEXT_LABEL" ]; then
     --instruments "$DIR/contracts/mnq-$(echo "$NEXT_LABEL" | sed 's/MNQ-//' | tr 'A-Z' 'a-z').inst.csv" \
     --out "$DIR/live/next" --contract "$NEXT_LABEL" --con-id "$NEXT_ID" --client-id 92 \
     >>"$DIR/live/collect.log" 2>&1 || echo "next-contract collect failed" >&2
-  python3 "$REPO/scripts/mnq_shadow_roll.py" --dir "$DIR" --apply >>"$DIR/live/roll.log" 2>&1 || true
 fi
+
+# Both observation files: a session that is mixed across contracts can be rebuilt from the
+# one contract that holds all of its bars, and never by splicing two contracts together.
+OBS="$DIR/live/observed.csv"
+[ -f "$DIR/live/next/observed.csv" ] && OBS="$OBS,$DIR/live/next/observed.csv"
 
 for arm in monday orb combined control; do
   "$REPO/build/ibkr/prop_shadow" \
     --config "$CONFIG" \
     --schedule "$SCHEDULE" \
-    --observations "$DIR/live/observed.csv" \
+    --observations "$OBS" \
     --arm "$arm" \
     --as-of now \
     --out "$DIR/run" >>"$DIR/live/analysis.log" 2>&1 || echo "analysis failed for $arm" >&2

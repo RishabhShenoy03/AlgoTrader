@@ -166,6 +166,53 @@ void test_contract_roll_is_visible() {
     check(bars.back().contract == "840227399", "the contract id travels with the observation");
 }
 
+void test_finalize_waits_for_expected_bars() {
+    // 1,380 expected, 1,375 present: NOT final, however long after the close.
+    auto d = finalize_decision(1380, 1375, kOpen + 1380 * 60 + 60, kOpen + 1380 * 60, 3600);
+    check(!d.finalize, "a session short of its expected bars is not finalized");
+    check(d.why == "waiting for expected bars", "and says why");
+    auto d2 = finalize_decision(1380, 1380, kOpen + 1380 * 60 + 60, kOpen + 1380 * 60, 3600);
+    check(d2.finalize && d2.complete, "the last bars arriving makes it final and complete");
+}
+
+void test_early_close_finalization() {
+    // 2026-12-24: 17:00 CT -> 12:15 CT is 1,155 one-minute bars, not 1,380.
+    auto short_of = finalize_decision(1155, 1150, kOpen + 1155 * 60 + 60, kOpen + 1155 * 60, 3600);
+    check(!short_of.finalize, "an early close expects 1,155 bars, so 1,150 is still waiting");
+    auto done = finalize_decision(1155, 1155, kOpen + 1155 * 60 + 60, kOpen + 1155 * 60, 3600);
+    check(done.finalize && done.complete, "1,155 bars finalize the early-close session");
+}
+
+void test_missing_data_later_arrives() {
+    // Grace elapses with five bars missing: finalized, but incomplete.
+    auto d = finalize_decision(1380, 1375, kOpen + 1380 * 60 + 7200, kOpen + 1380 * 60, 3600);
+    check(d.finalize && !d.complete, "after the grace period it is finalized as incomplete");
+    check(needs_repair(false, true), "when the bars arrive later, the record is repaired");
+    check(!needs_repair(true, true), "a complete record is never rewritten");
+    check(!needs_repair(false, false), "an incomplete record with no new bars is left alone");
+}
+
+void test_repeated_processing_has_no_second_write() {
+    // The same predicate that triggers a repair is also what stops a re-run from rewriting a
+    // finished session, which is why the ledger can stay one row per session.
+    check(!needs_repair(true, true), "a finalized complete session is replayed, not rewritten");
+    check(needs_repair(false, true), "only an incomplete one is repaired");
+    check(!needs_repair(true, false), "a complete record is not downgraded by a later short read");
+}
+
+void test_roll_decided_during_a_session() {
+    // Session 1 opens 23:00 and closes next day 22:00; session 2 opens the next 23:00.
+    const std::int64_t o1 = kOpen, c1 = kOpen + 23 * 3600;
+    const std::int64_t o2 = kOpen + 24 * 3600, c2 = o2 + 23 * 3600;
+    std::vector<std::pair<std::int64_t, std::int64_t>> s{{o1, c1}, {o2, c2}};
+    // Decision at 23:15, a quarter of an hour into session 1.
+    check(roll_effective_ts(s, o1 + 15 * 60) == o2,
+          "a roll decided during a session takes effect at the next session open");
+    check(roll_effective_ts(s, o1 + 15 * 60) != o1 + 15 * 60, "never at the decision instant");
+    // Deciding again once the next session is open pushes the effective time on again.
+    check(roll_effective_ts(s, o2 + 60) == 0, "no session open remains after the last one");
+}
+
 } // namespace
 
 int main() {
@@ -179,11 +226,16 @@ int main() {
     test_no_receipt_means_no_price();
     test_signed_difference_by_direction();
     test_contract_roll_is_visible();
+    test_finalize_waits_for_expected_bars();
+    test_early_close_finalization();
+    test_missing_data_later_arrives();
+    test_repeated_processing_has_no_second_write();
+    test_roll_decided_during_a_session();
     if (failures) {
         std::cerr << failures << " shadow check(s) failed (" << checks << " run)\n";
         return 1;
     }
-    std::cout << "Shadow: receipt gating, replay, deadline and direction passed (" << checks
+    std::cout << "Shadow: receipt gating, finalization, repair and roll timing passed (" << checks
               << " checks)\n";
     return 0;
 }
