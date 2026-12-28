@@ -49,14 +49,18 @@ def now_iso() -> str:
     return dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def read_observed(path: str) -> dict[str, dict]:
+def read_observed(path: str) -> dict[tuple[str, str], dict]:
+    """Keyed by (contract, market_ts). A minute belongs to one contract: after a roll the same
+    minute exists for the old and the new contract, and a market_ts-only key would silently drop
+    the new contract's bar as if it were already seen."""
     if not os.path.exists(path):
         return {}
     with open(path, newline="") as f:
-        return {r["market_ts"]: r for r in csv.DictReader(f)}
+        return {(r.get("contract", ""), r["market_ts"]): r for r in csv.DictReader(f)}
 
 
-def pull(instruments: str, outdir: str, duration: str, port: int, account: str, client_id: int) -> tuple[int, str]:
+def pull(instruments: str, outdir: str, duration: str, port: int, account: str, client_id: int,
+         end_time: str = "") -> tuple[int, str]:
     env = dict(os.environ, LD_LIBRARY_PATH=LIBPATH)
     cmd = [
         BINARY,
@@ -79,6 +83,8 @@ def pull(instruments: str, outdir: str, duration: str, port: int, account: str, 
         "--output",
         outdir,
     ]
+    if end_time:
+        cmd[cmd.index("--output"):cmd.index("--output")] = ["--end-time", end_time]
     p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=240)
     return p.returncode, (p.stdout + p.stderr).strip().splitlines()[-1] if (p.stdout or p.stderr) else ""
 
@@ -90,6 +96,8 @@ def main() -> int:
     ap.add_argument("--contract", required=True, help="contract label, e.g. MNQ-2026-12")
     ap.add_argument("--con-id", required=True)
     ap.add_argument("--duration", default="1 D")
+    ap.add_argument("--end-time", default="",
+                    help='backfill only: IBKR end time, e.g. "20261227-22:50:00" (UTC, YYYYMMDD-HH:MM:SS)')
     ap.add_argument("--nominal-delay-s", type=int, default=600, help="assumed feed delay; an assumption, not a measurement")
     ap.add_argument("--port", type=int, default=4002)
     ap.add_argument("--account", default="DUR336102")
@@ -103,7 +111,7 @@ def main() -> int:
 
     poll_start = now_iso()
     tmp = tempfile.mkdtemp(prefix="pull-", dir=a.out)
-    rc, tail = pull(a.instruments, tmp, a.duration, a.port, a.account, a.client_id)
+    rc, tail = pull(a.instruments, tmp, a.duration, a.port, a.account, a.client_id, a.end_time)
     poll_end = now_iso()
     bars_file = os.path.join(tmp, "bars.csv")
     new_rows, bars_in_pull, newest_market = [], 0, ""
@@ -112,7 +120,7 @@ def main() -> int:
             for r in csv.DictReader(f):
                 bars_in_pull += 1
                 mts = r["date"] if "date" in r else r["timestamp"]
-                if mts in existing:
+                if (a.contract, mts) in existing:
                     continue  # first-seen wins: never relabel a bar
                 observed = poll_end  # it is definitely seen by the time the pull returned
                 obs_epoch = dt.datetime.strptime(observed, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp()

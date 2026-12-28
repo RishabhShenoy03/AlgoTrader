@@ -2943,3 +2943,5 @@ poll_start_utc,poll_end_utc,rc,bars_in_pull,new_bars,newest_market_ts,contract,d
 2026-12-28T10:00:11Z,2026-12-28T10:00:12Z,0,650,5,2026-12-28T09:49:00Z,MNQ-2027-03,Saved 650 bars to /home/rish/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/pull-peift14k/bars.csv
 2026-12-28T10:05:11Z,2026-12-28T10:05:12Z,0,655,5,2026-12-28T09:54:00Z,MNQ-2027-03,Saved 655 bars to /home/rish/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/pull-7gfvaub1/bars.csv
 2026-12-28T10:10:11Z,2026-12-28T10:10:12Z,0,660,5,2026-12-28T09:59:00Z,MNQ-2027-03,Saved 660 bars to /home/rish/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/pull-qvuyd5u9/bars.csv
+2026-12-28T10:15:11Z,2026-12-28T10:15:12Z,0,665,5,2026-12-28T10:04:00Z,MNQ-2027-03,Saved 665 bars to /home/rish/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/pull-eriqla0m/bars.csv
+2026-12-28T10:19:51Z,2026-12-28T10:19:52Z,0,670,5,2026-12-28T10:09:00Z,MNQ-2027-03,Saved 670 bars to /home/rish/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/pull-y4ec6zra/bars.csv

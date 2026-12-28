@@ -47,19 +47,28 @@ def load_schedule(path: str):
     return sorted(out, key=lambda x: x[1])
 
 
-def volumes(path: str):
-    """{(session_date, contract): [volume, bar_count]} over complete local trade dates."""
+def volumes(paths):
+    """{(session_date, contract): [volume, bar_count]} over complete local trade dates.
+
+    Several files may hold the same bar (the next-contract feed is reused across rolls), so a
+    bar is counted once per contract and minute, whichever file it came from.
+    """
     vol: dict[tuple[str, str], list] = defaultdict(lambda: [0.0, 0])
-    if not os.path.exists(path):
-        return vol
-    with open(path, newline="") as f:
-        for r in csv.DictReader(f):
-            t = parse(r["market_ts"])
-            ct = t.astimezone(dt.timezone(dt.timedelta(hours=-6)))
-            day = ct.date() + dt.timedelta(days=1) if ct.hour >= 17 else ct.date()
-            v = vol[(str(day), r["contract"])]
-            v[0] += float(r["volume"] or 0)
-            v[1] += 1
+    seen = set()
+    for path in paths:
+        if not os.path.exists(path):
+            continue
+        with open(path, newline="") as f:
+            for r in csv.DictReader(f):
+                t = parse(r["market_ts"])
+                if (r["contract"], r["market_ts"]) in seen:
+                    continue
+                seen.add((r["contract"], r["market_ts"]))
+                ct = t.astimezone(dt.timezone(dt.timedelta(hours=-6)))
+                day = ct.date() + dt.timedelta(days=1) if ct.hour >= 17 else ct.date()
+                v = vol[(str(day), r["contract"])]
+                v[0] += float(r["volume"] or 0)
+                v[1] += 1
     return vol
 
 
@@ -81,13 +90,19 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True)
     ap.add_argument("--schedule", required=True)
-    ap.add_argument("--fallback-date", default="2026-12-15")
+    ap.add_argument("--fallback-date", default="")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args()
 
     cfg_path = os.path.join(a.dir, "contract.json")
     roll_path = os.path.join(a.dir, "roll.csv")
     cfg = json.load(open(cfg_path))
+    # The fallback is per roll, because it is tied to the ACTIVE contract's expiry. With the
+    # old fixed 2026-12-15 sitting in the config, arming a next contract would have fired a
+    # fallback roll at the next open on the first tick.
+    fallback = a.fallback_date or cfg.get("fallback_trade_date", "")
+    if not fallback:
+        print("no fallback date configured; volume rule only")
     sched = load_schedule(a.schedule)
     now = dt.datetime.now(UTC)
     active, nxt, pending = cfg["active"], cfg.get("next"), cfg.get("pending_roll")
@@ -123,8 +138,8 @@ def main() -> int:
         print("no next contract configured; nothing to decide")
         return 0
 
-    vol = volumes(os.path.join(a.dir, "live", "observed.csv"))
-    vol.update(volumes(os.path.join(a.dir, "live", "next", "observed.csv")))
+    vol = volumes([os.path.join(a.dir, "live", "observed.csv"),
+                   os.path.join(a.dir, "live", "next", "observed.csv")])
 
     rows, streak, last = [], 0, None
     for date, _o, _c, exp in sched:
@@ -145,13 +160,14 @@ def main() -> int:
         decision = "volume"
     else:
         for date, av, nv, complete, an, nn in rows:
-            if complete and date >= a.fallback_date:
+            if fallback and complete and date >= fallback:
                 decision, last = "fallback", date
                 break
 
     for date, av, nv, complete, an, nn in rows[-6:]:
         print(f"  {date}  {active['label']} {av:,.0f} ({an} bars)  {nxt['label']} {nv:,.0f} "
               f"({nn} bars)  {'complete' if complete else 'INCOMPLETE'}")
+    print(f"  fallback date: {fallback or 'none'}")
     if decision is None:
         print("no roll yet: the two complete-session rule and the fallback date have not fired")
         return 0

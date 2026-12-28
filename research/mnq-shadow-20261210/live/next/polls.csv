@@ -574,3 +574,4 @@ poll_start_utc,poll_end_utc,rc,bars_in_pull,new_bars,newest_market_ts,contract,d
 2026-12-14T23:05:12Z,2026-12-14T23:05:14Z,1,0,0,,MNQ-2027-03,Error: IBKR error 162: Historical Market Data Service error message:HMDS query returned no data: MNQH7@CME Trades
 2026-12-14T23:10:12Z,2026-12-14T23:10:13Z,1,0,0,,MNQ-2027-03,Error: IBKR error 162: Historical Market Data Service error message:HMDS query returned no data: MNQH7@CME Trades
 2026-12-14T23:15:12Z,2026-12-14T23:15:14Z,0,5,5,2026-12-14T23:04:00Z,MNQ-2027-03,Saved 5 bars to /home/rish/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/next/pull-_r99q4ez/bars.csv
+2026-12-28T10:19:09Z,2026-12-28T10:19:11Z,0,669,669,2026-12-28T10:08:00Z,MNQ-2027-06,Saved 669 bars to /home/rish/Desktop/projects/AlgoTrader/research/mnq-shadow-20261210/live/next/pull-1sbnyrtf/bars.csv

@@ -252,3 +252,41 @@ row, net −270.74.
 
 `--grace-minutes` is now passed explicitly by the runner from the same `GRACE_MIN` the window
 uses, so the two cannot drift.
+
+### 9c. 2026-12-28: next contract resolved, repair path, Dec 15 framing
+
+**Roll monitoring was blind from 2026-12-15 to 2026-12-28.** `next` went null when the December
+roll applied, so each tick logged "no next contract configured; nothing to decide" and no roll
+could be pending or decided. Resolved with a read-only lookup,
+`algotrader ibkr-contract --symbol MNQ --sec-type FUT --exchange CME --expiry 202706`:
+
+    con_id 866514785  MNQ FUT CME USD  expiry 20270617  multiplier 2  minTick 0.25
+    class MNQ  tz US/Central  Micro E-Mini Nasdaq-100 Index
+
+Confirmed by a 1-day history pull against 866514785 (669 bars, 2026-12-27T23:00Z..10:08Z). It is
+now `next`, with `contracts/mnq-2027-06.inst.csv` and a per-roll `fallback_trade_date`
+(2027-06-14) — the old fixed 2026-12-15 fallback would otherwise have fired a roll at the next
+open the moment `next` was set. The next-contract feed wrote 669 bars, volume 887 against
+MNQ-2027-03's 679,332, so no roll is due.
+
+**How missing bars are actually obtained.** Polling stops at close+40 by design. The next tick
+opens at 22:55Z, 55 minutes after the close, and its `1 D` pull returns the last *completed*
+trading session rather than the last 24 hours — verified with
+`ibkr-history --duration "1 D" --end-time 20261227-22:50`, which returned 2026-12-24's 1,155
+bars 2.5 days after that session closed. So a bar missing at close+40 is fetched at 22:55Z and
+repaired by the analysis in that same tick. If that tick is lost, a `1 D` pull during the next
+open session returns the *current* session, not the previous one, and the gap has to be asked
+for explicitly: `mnq_shadow_collect.py --duration "1 D" --end-time <YYYYMMDD-HH:MM:SS>`, which
+records the true arrival time (`observed_utc` = the backfill instant, e.g. 2026-12-28T10:19:48Z,
+lag 386,388 s) and is repaired on the next analysis pass. Neither path invents a receipt.
+
+**Collector keying.** `observed.csv` was keyed by `market_ts` alone; once a roll happens the same
+minute exists for the old and the new contract, so the new contract's bar would have been
+dropped as "already seen". Now keyed by `(contract, market_ts)`.
+
+**Dec 15 is a March-contract retrospective.** The record is an MNQ-2027-03 reconstruction
+(`mixed_session: true`, `reconstructed_single_contract: true`), valid as a retrospective and as
+a decision-time audit: its prospective times are 18:55:12Z, after the five substituted bars
+(observed 2026-12-14T23:15:12Z) had been held for ~19.6 h, and no bar arriving later than the
+decision is used. It is not a fill: execution stays `unknown`, and the +231.26 per arm is the
+backtest's level assumption, not something the shadow could have executed.

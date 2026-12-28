@@ -4,16 +4,22 @@
     "con_id": "840227399",
     "expiry": "2027-03-19"
   },
-  "next": null,
+  "next": {
+    "label": "MNQ-2027-06",
+    "con_id": "866514785",
+    "expiry": "2027-06-17",
+    "resolved_utc": "2026-12-28T10:20:00Z",
+    "resolved_by": "algotrader ibkr-contract --symbol MNQ --sec-type FUT --exchange CME --expiry 202706 (read-only)"
+  },
   "rule": {
     "trigger": "next contract volume > active volume on two consecutive sessions",
     "effective": "the following session's 17:00 CT open",
-    "fallback": "trade date 2026-12-15 open (three trading days before expiry)",
+    "fallback": "per roll: three trading days before the active contract's expiry (Dec 2026: 2026-12-15; Jun 2027: 2027-06-14)",
     "no_position_crosses_seam": true,
     "price_adjustment": "none; P&L is dollars per trade"
   },
   "decided_utc": "2026-12-14T23:15:14Z",
-  "note": "Active contract for the shadow collection. The roll decision is written here and in roll.csv at the moment it is made.",
+  "note": "Active contract for the shadow collection. The roll decision is written here and in roll.csv at the moment it is made. next was null from 2026-12-15 until 2026-12-28, so roll monitoring was idle in that interval.",
   "roll_history": [
     {
       "decided_utc": "2026-12-14T23:15:14Z",
@@ -22,5 +28,6 @@
       "from": "MNQ-2026-12",
       "to": "MNQ-2027-03"
     }
-  ]
+  ],
+  "fallback_trade_date": "2027-06-14"
 }
