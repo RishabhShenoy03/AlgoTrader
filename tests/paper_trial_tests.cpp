@@ -370,6 +370,44 @@ void test_reconcile_refuses_unexpected_position() {
     check(f.trader->engine().halted(), "and leaves the engine halted");
 }
 
+void test_daily_loss_counts_open_position_but_never_blocks_an_exit() {
+    TempDir d;
+    FakeBroker broker;
+    EventJournal journal(d.journal());
+    TrialConfig cfg = configured(d);
+    ExecLimits l = exec_limits();
+    l.max_daily_realized_loss = 150;
+    l.include_unrealized_in_daily_loss = true;
+    l.max_position_contracts = 2;
+    PaperTrader t(broker, journal, l, cfg, "DUR336102", d.audit());
+    t.open();
+    t.set_managed_account_verified(true);
+    t.engine().reconcile(clean_snapshot("DUR336102"), kInWindow);
+
+    Order sent;
+    broker.on_submit = [&](const Order &o) { sent = o; };
+    std::string why;
+    check(t.submit(orb_signal(), live_mark(), kInWindow, why) == ExecResult::Submitted, "entry accepted");
+    broker.ack(sent);
+    broker.fill(sent, "e1", 1, 28000);
+
+    PriceMark low = live_mark(kInWindow);
+    low.price = 27900; // open loss of 200 USD at 2 USD/point
+
+    auto second = orb_signal();
+    second.session = "2026-12-29";
+    const auto blocked = t.submit(second, low, kInWindow, why);
+    check(blocked == ExecResult::Blocked, "a new entry is refused when realised + open loss exceeds the limit");
+    check(why.find("daily") != std::string::npos, "and the reason names the daily loss limit");
+
+    auto exit = orb_signal();
+    exit.session = "2026-12-30";
+    exit.side = Side::Sell;
+    check(t.submit(exit, low, kInWindow, why) == ExecResult::Submitted,
+          "an order that closes the position is still allowed after the limit is hit");
+    check(std::lround(t.engine().position(1)) == 1, "the exit has not removed the position until it fills");
+}
+
 // ---------- signal timing --------------------------------------------------------------
 
 void test_signal_requires_the_bar_to_have_arrived() {
@@ -413,6 +451,7 @@ int main() {
     test_broker_reject_and_disconnect();
     test_restart_with_open_order_is_quarantined();
     test_reconcile_refuses_unexpected_position();
+    test_daily_loss_counts_open_position_but_never_blocks_an_exit();
     test_signal_requires_the_bar_to_have_arrived();
     if (failures == 0)
         std::cout << "Paper trial: disarmed defaults, environment, limits, kill switch, duplicate "

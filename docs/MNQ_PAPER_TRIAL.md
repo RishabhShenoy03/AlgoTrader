@@ -100,3 +100,66 @@ repaired by backfill, none under 300 s. The feed is delayed historical data (~10
    acceptable.
 4. A separate, explicit "arm" instruction for the first order — the code defaults to disarmed and
    the tool cannot submit at all.
+
+## 8. Market data: what the paper account can see
+
+* `--market-data-type 1` returns **IBKR error 354**, "Data entitlement missing ... Delayed market
+  data is available". `--market-data-type 3` returns bid/ask/last with `marketDataType` = 3.
+* IBKR's API reports the effective type per request through the `marketDataType` callback; the
+  adapter records it and marks delayed tick types (66/67/68) as type 3, frozen as 4. A quote is
+  never assumed live because it was requested as live.
+* Official IBKR pricing (portal.interactivebrokers.com/en/pricing/market-data-pricing.php, read
+  2026-12-28): CME Real-Time **L1 USD 1.55/month** for non-professional (Pro: N/A), fee waived in
+  months with ≥ USD 20 commissions; CME Real-Time (L1+L2) USD 145; CME L2 USD 12.10. US Securities
+  Snapshot and Futures Value Bundle **USD 10/month** includes *snapshot* top-of-book for CBOT,
+  CME, COMEX, NYMEX, waived with ≥ USD 30 commissions. US Futures Value Bundle PLUS USD 5 (needs
+  the USD 10 bundle, adds depth). US futures data requires US Futures Trading Permissions, and a
+  minimum equity of USD 500 to hold subscriptions. CME delayed data is 10 minutes.
+* A paper account has no subscriptions of its own. IBKR's FAQ: it can share the live user's
+  subscriptions — Client Portal → Settings → Account Settings → Paper Trading Account → "Share
+  real-time market data with your paper trading account", but this needs a **live, funded
+  account** with the subscription, takes up to 24 working hours, and the live and paper sessions
+  must be on the same device to both receive live data at once.
+* The 28003.2 / 28004.0 sample was **formatting**: the tool printed with default six significant
+  digits, so 28003.25 displayed as 28003.2. With `setprecision(10)` the same feed returns
+  27966/27966.5, 27968.5/27969.25, 27973.5/27974 — all quarter-point multiples.
+
+## 9. Infrastructure: real code vs tested-only
+
+Real, already wired: `IbkrBroker` (connect, managedAccounts verification, snapshot, order status,
+executions, commissions, submit/cancel) — exercised read-only by `paper_smoke`; `ExecutionEngine`
+(installs its own broker callbacks in `open()`, journals, reconciles, quarantines, kill switch,
+position and P&L book); `EventJournal`.
+
+New and only exercised against a fake broker: `PaperTrader` (gates, dry run, audit), the
+`signal_from_received` bridge, and the MNQ order construction.
+
+Still to build before a paper order: a runner that owns the loop (ticker mapping, snapshot →
+reconcile → gate, quote polling); exits (stop, target, flatten at 15:09 CT, cancel at close) —
+`ExecutionEngine` has no bracket/OCO or flatten logic; handling of partial fills on exits;
+periodic reconciliation while a position is open; a resolve path for quarantined orders; and an
+explicit arming routine that records the operator's approval.
+
+Daily loss: `ExecLimits::max_daily_realized_loss` counted **realised P&L only**, so a position
+that was down but open did not count; and the gate blocked every order, including one that would
+have closed the position. Both fixed: `include_unrealized_in_daily_loss` adds the open position at
+the order's mark, and a reducing order (opposite side, no larger than the position) is never
+blocked by the loss gate.
+
+## 10. Revised trial design: receipt-time, not level-at-breakout
+
+The retrospective result assumes an entry at the breakout level, but the signal is derived from
+bars delivered ~11 minutes late. A market order at that moment is a different bet: it fills
+wherever the market is, not at the level. Two separable tests:
+
+1. **Receipt-time paper trial (needs a live quote).** When the delayed bar arrives and confirms
+   the breakout, read the live quote at that instant and either take it with a limit at
+   ask + k ticks or skip. This measures the gap between the level and the price actually
+   available. It needs real-time data (CME Real-Time L1, or the shared live subscription).
+2. **Delayed-data trial (possible today).** Entry only by limit at the level (or level + a small
+   cap), with a timeout and cancel; no market orders. A fill then means the market came back to
+   the level, which is a different population of trades from the backtest, and the difference is
+   the measurement.
+
+In both, exits should be placed as resting stop/target brackets at entry so they do not depend on
+a delayed feed, with the flatten done by a timed market-on-close-style exit.

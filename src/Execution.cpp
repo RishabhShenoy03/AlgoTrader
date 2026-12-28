@@ -425,6 +425,9 @@ ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
     out.cash_known = cash_known_;
     out.price_source = mark.source;
     out.price_uncertainty = price_uncertainty(mark, limits_.price_policy);
+    out.unrealized_at_mark = unrealized_at(intent.ticker, price);
+    out.daily_loss_measure = out.realized_today +
+                             (limits_.include_unrealized_in_daily_loss ? out.unrealized_at_mark : 0.0);
     if (halted_)
         return block("halted: " + halt_reason_);
     if (auto problem = price_problem(mark, now_s, limits_.price_policy, true /*for_order*/);
@@ -464,8 +467,19 @@ ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
         if (cash_ - out.notional < limits_.min_cash_buffer - 1e-9)
             return block("insufficient verified cash for the order");
     }
-    if (limits_.max_daily_realized_loss > 0 && out.realized_today <= -limits_.max_daily_realized_loss)
-        return block("daily realised loss limit");
+    // The loss limit stops risk-increasing orders. It must never stop an order that reduces or
+    // closes a position: a limit that trapped a losing position would be the opposite of risk
+    // control. Reducing means the opposite side, no larger than the position open.
+    {
+        const double pos = position(intent.ticker);
+        const bool reducing = std::abs(pos) > 1e-9 && ((intent.side == Side::Sell && pos > 0) ||
+                                                       (intent.side == Side::Buy && pos < 0)) &&
+                              intent.quantity <= std::abs(pos) + 1e-9;
+        if (!reducing && limits_.max_daily_realized_loss > 0 &&
+            out.daily_loss_measure <= -limits_.max_daily_realized_loss)
+            return block(limits_.include_unrealized_in_daily_loss ? "daily loss limit (realised + open)"
+                                                                  : "daily realised loss limit");
+    }
     if (gate_) {
         if (auto reason = gate_(intent))
             return block(*reason);
@@ -1064,6 +1078,13 @@ void ExecutionEngine::roll_day(std::int64_t now_s) {
     // was in force, so a later replay cannot silently reinterpret old records.
     journal_.append({0, std::to_string(now_s), "exec_day",
                          day + "|" + std::to_string(realized_today(now_s))});
+}
+
+double ExecutionEngine::unrealized_at(std::uint64_t ticker, double price) const {
+    const auto it = book_.find(ticker);
+    if (it == book_.end() || std::abs(it->second.quantity) < 1e-9)
+        return 0.0;
+    return (price - it->second.average) * it->second.quantity * it->second.multiplier;
 }
 
 double ExecutionEngine::realized_today(std::int64_t now_s) const {

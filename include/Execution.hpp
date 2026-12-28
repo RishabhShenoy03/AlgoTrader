@@ -58,6 +58,9 @@ struct ExecLimits {
     // this engine does not have, so it must be checked elsewhere.
     bool require_cash_coverage{false};
     double min_cash_buffer{0};
+    // Count an open position's paper loss at the order's mark towards the daily loss limit.
+    // Realised-only is the older behaviour: a position that is down but not closed would pass.
+    bool include_unrealized_in_daily_loss{false};
     // 0 disables. An old baseline describes holdings that may since have changed hands.
     std::int64_t max_external_baseline_age_s{14 * 86400};
     // Freshness rules for every mark, including the ones in an external baseline.
@@ -102,6 +105,8 @@ struct ExecCheck {
     double projected_position{};   // strategy-owned position after this order
     double gross_after{};          // strategy-owned exposure after this order
     double realized_today{};
+    double unrealized_at_mark{};   // open position marked at the order's price
+    double daily_loss_measure{};   // realised + unrealized when the flag is on, else realised
     std::string trading_day;
     // Account-level view: approved external inventory is never mixed into the strategy's
     // own numbers, but it does consume account capacity.
@@ -208,6 +213,8 @@ class ExecutionEngine {
     // Realised P&L for the trading day containing now_s, net of that day's commissions.
     // Rebuilt from the journal during open(), so a restart cannot reset it.
     double realized_today(std::int64_t now_s) const;
+    // Open position valued at `price` (weighted-average book). Exits are not projected.
+    double unrealized_at(std::uint64_t ticker, double price) const;
     const std::string &trading_day() const noexcept { return current_day_; }
     double position(std::uint64_t ticker) const;
 

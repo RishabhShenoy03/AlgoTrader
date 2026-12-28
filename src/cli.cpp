@@ -998,9 +998,11 @@ int main(int argc, char **argv) {
                     const int type = q.market_data_type;
                     std::cout << "Watchlist quote: " << instruments.front().symbol << " type="
                               << (type >= 0 && type <= 4 ? labels[type] : "unknown") << '\n';
-                    if (q.bid) std::cout << "bid=" << *q.bid << '\n';
-                    if (q.ask) std::cout << "ask=" << *q.ask << '\n';
-                    if (q.last) std::cout << "last=" << *q.last << '\n';
+                    // Full precision: the default 6 significant digits turned 28003.25 into
+                    // "28003.2", which reads like a tick-size violation that is not there.
+                    if (q.bid) std::cout << "bid=" << std::setprecision(10) << *q.bid << '\n';
+                    if (q.ask) std::cout << "ask=" << std::setprecision(10) << *q.ask << '\n';
+                    if (q.last) std::cout << "last=" << std::setprecision(10) << *q.last << '\n';
                     std::cout << "Diagnostic only: prices may be delayed/frozen; no orders or strategy signals.\n";
                     broker.disconnect();
                     return 0;
