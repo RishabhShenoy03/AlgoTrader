@@ -91,3 +91,33 @@ Consequences worth deciding on:
    would do it; none is implemented.
 3. A tighter 150 (1.5 stops) would trip on one gapped stop, at the cost of halting a day that
    might have been a single bad print. Keep 300 if the trigger is meant only as a backstop.
+
+## Documented inputs (what we actually know about the arm's costs)
+
+- Strategy stop: 50 index points = **$100 per contract** (Arms.hpp stop_points 50, $2/pt).
+  Target 2R = 100 points; the flatten is at 15:09 CT. One breakout a day, one contract.
+- Fees used by the older prop simulator (NOT a broker quote): commission 0.37 + exchange 0.25
+  per contract per side = **$1.24 round turn**, slippage **1 tick** ($0.50). The receipt-time
+  trial has no live fill yet, so these are placeholders until the IBKR fee schedule is checked.
+- Slippage: one tick on entry and stop is the assumption; a stop becomes a market order and can
+  slip more (examples above).
+
+What happens when the loss threshold is crossed: the engine refuses any new risk-increasing
+order ("daily loss limit"), the runner refuses the signal; exits, the protective stop and the
+flatten are still allowed, and the runner's tick keeps managing the position. If the threshold
+is crossed with a position open, nothing forces an exit beyond the resting stop and the 15:09 CT
+flatten. The day resets at the next trading-day key.
+
+## Recommendation (draft for the operator)
+
+1. Keep quantity 1, one position, the 50-point stop and the 09:30-15:00 CT window. With a single
+   trade a day the $300 trigger is an operational backstop, not a risk cap: the stop is.
+2. Set `max_daily_loss = 300` only because the tool requires a positive value to arm; understand
+   it as "stop everything after roughly three stop-outs or one operational failure". If a
+   tighter trip is preferred, 150 (1.5 stops) is defensible; below 150 it would fire on a
+   single gapped stop, which halts the day but protects nothing.
+3. Add a multi-day loss limit before any arming: with one trade a day, a daily-only limit
+   resets every session. Not implemented; smallest useful next piece.
+4. Verify the real IBKR commission for MNQ before treating any net number as a cost estimate.
+5. Do not arm until: the AAPL baseline question is settled, the OCA/bracket choice is made, and
+   the market-data route (live quotes) is approved.

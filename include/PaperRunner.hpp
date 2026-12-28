@@ -51,6 +51,10 @@ struct RunnerRules {
     double stop_points{50.0};
     double target_r{2.0};
     int entry_timeout_s{60};
+    // Broker-held OCA pair: stop and target both rest at the broker in one OCA group
+    // (ocaType 1, cancel-with-block), instead of the runner cancelling the stop to place the
+    // target. Off by default: the operator has not approved changing the exit mechanism.
+    bool oca_pair{false};
 };
 
 class Runner {
@@ -61,7 +65,8 @@ class Runner {
     Runner(PaperTrader &trader, TrialConfig cfg, RunnerRules rules, std::string session,
            std::int64_t deadline_utc, std::int64_t close_utc, std::string audit_path)
         : trader_(trader), cfg_(std::move(cfg)), rules_(rules), session_(std::move(session)),
-          deadline_(deadline_utc), close_(close_utc), audit_(std::move(audit_path)) {}
+          deadline_(deadline_utc), close_(close_utc), audit_(std::move(audit_path)),
+          oca_group_("mnq:" + session_ + ":oca") {}
 
     Phase phase() const { return phase_; }
     bool halted() const { return halted_; }
@@ -75,11 +80,13 @@ class Runner {
     void recover(std::int64_t now_s) {
         const double pos = trader_.position();
         stop_key_.clear();
+        target_key_.clear();
         for (const auto &o : trader_.engine().orders()) {
-            if (o.order.client_key.find(":exit-stop") == std::string::npos)
-                continue;
-            if (working(o.status))
-                stop_key_ = o.order.client_key;
+            const std::string &k = o.order.client_key;
+            if (k.find(":exit-stop") != std::string::npos && working(o.status))
+                stop_key_ = k;
+            if (k.find(":exit-target") != std::string::npos && working(o.status))
+                target_key_ = k;
         }
         if (std::abs(pos) < 1e-9) {
             phase_ = Phase::Flat;
@@ -156,8 +163,11 @@ class Runner {
         const double pos = trader_.position();
         if (phase_ == Phase::Entering)
             return tick_entering(now_s, q, pos);
-        if (phase_ == Phase::Open)
+        if (phase_ == Phase::Open) {
+            if (rules_.oca_pair)
+                return tick_open_oca(now_s, q, pos);
             return tick_open(now_s, q, pos);
+        }
         if (phase_ == Phase::Exiting)
             return tick_exiting(now_s, pos);
     }
@@ -170,17 +180,21 @@ class Runner {
                s == ExecStatus::PartiallyFilled;
     }
 
-    const ExecOrder *order(const std::string &key) const {
+    std::optional<ExecOrder> order(const std::string &key) const {
         if (key.empty())
-            return nullptr;
-        const auto o = trader_.engine().find(key);
-        return o ? &*o : nullptr;
+            return std::nullopt;
+        return trader_.engine().find(key);
     }
 
     // A cancel in flight still leaves the order at the broker: it counts as working until the
     // broker confirms, so nothing is placed on top of it.
     bool stop_working() const {
-        const auto *o = order(stop_key_);
+        const auto o = order(stop_key_);
+        return o && (working(o->status) || o->status == ExecStatus::CancelPending);
+    }
+
+    bool target_working() const {
+        const auto o = order(target_key_);
         return o && (working(o->status) || o->status == ExecStatus::CancelPending);
     }
 
@@ -207,7 +221,7 @@ class Runner {
     }
 
     void tick_entering(std::int64_t now_s, const std::optional<Quote> &q, double pos) {
-        const auto *o = order(entry_key_);
+        const auto o = order(entry_key_);
         if (!o)
             return halt("entry order missing from the journal");
         const bool done = o->status == ExecStatus::Filled || o->status == ExecStatus::Rejected ||
@@ -233,7 +247,7 @@ class Runner {
         }
         if (!done) {
             if (pending_ == Pending::None) {
-                const auto *so = order(stop_key_);
+                const auto so = order(stop_key_);
                 if (stop_working() && so && so->order.quantity < std::abs(pos) - 1e-9) {
                     pending_ = Pending::Protect;
                     trader_.engine().cancel(stop_key_, now_s);
@@ -263,7 +277,10 @@ class Runner {
         note_ = stop_key_.empty() ? "open, placing the broker stop" : "open, resizing the broker stop";
         // Act on the new phase in the same tick: a short stop must start being resized now, not
         // one tick later.
-        tick_open(now_s, q, pos);
+        if (rules_.oca_pair)
+            tick_open_oca(now_s, q, pos);
+        else
+            tick_open(now_s, q, pos);
     }
 
     // Resolve a pending replacement once the stop is no longer working. Returns true when
@@ -308,7 +325,7 @@ class Runner {
         // More of the position than the resting stop covers (a second entry fill, or a recovered
         // position): replace the stop with one sized to the whole position.
         if (pending_ == Pending::None && stop_working()) {
-            const auto *so = order(stop_key_);
+            const auto so = order(stop_key_);
             if (so && so->order.quantity < std::abs(pos) - 1e-9) {
                 pending_ = Pending::Protect;
                 trader_.engine().cancel(stop_key_, now_s);
@@ -356,12 +373,114 @@ class Runner {
 
         // Protection: one resting stop at the broker while the position is open.
         if (!stop_working()) {
-            const auto *so = order(stop_key_);
+            const auto so = order(stop_key_);
             if (so && (so->status == ExecStatus::Rejected || so->status == ExecStatus::Cancelled))
                 return halt("protective stop is no longer working");
             if (any_exit_working())
                 return;
             place_stop(now_s, q, pos);
+        }
+    }
+
+    void cancel_exits(std::int64_t now_s) {
+        for (const std::string &k : {stop_key_, target_key_}) {
+            const auto o = order(k);
+            if (o && working(o->status)) {
+                trader_.engine().cancel(k, now_s);
+                emit("EXIT_CANCEL_REQUESTED", now_s, k);
+            }
+        }
+    }
+
+    void place_target(std::int64_t now_s, const std::optional<Quote> &q, double pos) {
+        Signal target;
+        target.arm = "mnq";
+        target.session = session_;
+        target.side = entry_side_ == Side::Buy ? Side::Sell : Side::Buy;
+        target.tag = target_attempts_ == 0 ? "exit-target"
+                                           : "exit-target-r" + std::to_string(target_attempts_ + 1);
+        target.type = OrderType::Limit;
+        target.limit_price = target_price();
+        target.oca_group = oca_group_;
+        PriceMark mark{target_price(), q ? q->source : PriceSource::Operator,
+                       q ? q->received_utc : now_s};
+        std::string why;
+        if (trader_.submit_reduce(target, std::abs(pos), mark, now_s, why) == ExecResult::Submitted) {
+            target_key_ = target.client_key();
+            ++target_attempts_;
+            note_ = "broker target working";
+            emit("TARGET_SENT", now_s, target_key_);
+        } else if (std::abs(trader_.position()) < kEps) {
+            phase_ = Phase::Flat;
+        } else {
+            halt("target refused: " + why);
+        }
+    }
+
+    // OCA mode: stop and target rest together at the broker (ocaType 1). When one executes the
+    // broker cancels the other; the runner only replaces what is missing and flattens at the
+    // deadline after cancelling both.
+    void tick_open_oca(std::int64_t now_s, const std::optional<Quote> &q, double pos) {
+        if (std::abs(pos) < kEps) {
+            if (any_exit_working()) {
+                cancel_exits(now_s);
+                return;
+            }
+            phase_ = Phase::Flat;
+            pending_ = Pending::None;
+            stop_key_.clear();
+            target_key_.clear();
+            note_ = "flat";
+            return;
+        }
+        if (!sign_ok(pos))
+            return halt("position reversed while open");
+
+        if (pending_ == Pending::Flatten) {
+            if (any_exit_working()) {
+                cancel_exits(now_s);
+                return;
+            }
+            pending_ = Pending::None;
+            return send_exit("flatten", OrderType::Market, 0, std::abs(pos), now_s, q);
+        }
+        if (now_s >= deadline_ || now_s >= close_ - 60) {
+            pending_ = Pending::Flatten;
+            cancel_exits(now_s);
+            return;
+        }
+        if (pending_ == Pending::Protect) {
+            if (any_exit_working())
+                return; // wait for both cancels to land
+            pending_ = Pending::None;
+            place_stop(now_s, q, pos);
+            if (!halted_)
+                place_target(now_s, q, pos);
+            return;
+        }
+        const auto so = order(stop_key_);
+        if (stop_working() && so && so->order.quantity < std::abs(pos) - 1e-9) {
+            pending_ = Pending::Protect;
+            cancel_exits(now_s);
+            emit("STOP_CANCEL_FOR_RESIZE", now_s, stop_key_);
+            return;
+        }
+        if (!stop_working()) {
+            if (so && so->status == ExecStatus::Rejected)
+                return halt("protective stop rejected");
+            const auto to = order(target_key_);
+            const bool target_executed =
+                to && (to->filled > 1e-9 || to->status == ExecStatus::PartiallyFilled);
+            if (so && so->status == ExecStatus::Cancelled && !target_executed)
+                return halt("protective stop cancelled with no target execution");
+            place_stop(now_s, q, pos);
+            return;
+        }
+        if (!target_working()) {
+            const auto to = order(target_key_);
+            if (to && to->status == ExecStatus::Rejected)
+                return halt("target rejected with the stop still resting");
+            place_target(now_s, q, pos);
         }
     }
 
@@ -374,7 +493,7 @@ class Runner {
         }
         if (!sign_ok(pos))
             return halt("position reversed during the exit");
-        const auto *o = order(exit_key_);
+        const auto o = order(exit_key_);
         if (o && working(o->status))
             return;
         if (o && o->status == ExecStatus::Rejected) {
@@ -407,6 +526,8 @@ class Runner {
         stop.tag = stop_attempts_ == 0 ? "exit-stop" : "exit-stop-r" + std::to_string(stop_attempts_ + 1);
         stop.type = OrderType::Stop;
         stop.stop_price = stop_price();
+        if (rules_.oca_pair)
+            stop.oca_group = oca_group_;
         const double ref = q ? (stop.side == Side::Buy ? q->ask : q->bid) : 0.0;
         PriceMark mark{ref > 0 ? ref : entry_price_, q ? q->source : PriceSource::Operator,
                        q ? q->received_utc : now_s};
@@ -494,12 +615,14 @@ class Runner {
     Pending pending_{Pending::None};
     bool halted_{false};
     std::string halt_reason_, note_;
-    std::string entry_key_, stop_key_, exit_key_, exit_kind_;
+    std::string entry_key_, stop_key_, target_key_, exit_key_, exit_kind_;
+    std::string oca_group_;
     Side entry_side_{Side::Buy};
     double entry_price_{};
     std::int64_t entry_sent_{};
     int exit_retries_{};
     int stop_attempts_{};
+    int target_attempts_{};
 };
 
 } // namespace algo::paper

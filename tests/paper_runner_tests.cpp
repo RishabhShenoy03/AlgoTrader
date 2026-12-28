@@ -4,6 +4,7 @@
 #include <cmath>
 #include <filesystem>
 #include <deque>
+#include <set>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -60,6 +61,7 @@ struct FakeBroker : Broker {
     void poll() override {}
     void set_callbacks(BrokerCallbacks c) override { cb = std::move(c); }
     void ack(const Order &o) { cb.on_order({o.id, OrderStatus::Submitted, 0, o.quantity, ""}); }
+    std::set<std::string> oca_cancelled;
     void fill(const Order &o, const std::string &exec_id, double qty, double price) {
         Fill f;
         f.execution_id = exec_id;
@@ -70,6 +72,18 @@ struct FakeBroker : Broker {
         f.price = price;
         f.client_key = o.client_key;
         cb.on_fill(f);
+        // IBKR OCA, ocaType 1: when one order in the group executes - in full or in part -
+        // the rest of the group is cancelled. Simulated here so the runner can be tested.
+        if (!o.oca_group.empty()) {
+            for (const auto &sib : submitted) {
+                if (sib.client_key == o.client_key || sib.oca_group != o.oca_group)
+                    continue;
+                if (oca_cancelled.contains(sib.client_key))
+                    continue;
+                oca_cancelled.insert(sib.client_key);
+                cb.on_order({sib.id, OrderStatus::Cancelled, 0, sib.quantity, "oca sibling"});
+            }
+        }
     }
     // Cumulative filled must be reported honestly: the engine treats a fill going backwards as
     // an invalid update and halts.
@@ -148,13 +162,16 @@ struct Fixture {
     std::unique_ptr<PaperTrader> trader;
     std::unique_ptr<Runner> runner;
     double pos{};
+    RunnerRules rules;
 
-    explicit Fixture(int qty = 1, bool new_journal = true, int outstanding = 2, int max_pos = 0) {
+    explicit Fixture(int qty = 1, bool new_journal = true, int outstanding = 2, int max_pos = 0,
+                     bool oca = false) {
         cfg = configured(dir, qty);
         limits = exec_limits();
         limits.max_outstanding_orders = outstanding;
         limits.max_position_contracts = max_pos > 0 ? max_pos : qty;
         limits.max_order_notional = 60000.0 * qty;
+        rules.oca_pair = oca;
         make(new_journal);
     }
     void make(bool new_journal) {
@@ -163,7 +180,7 @@ struct Fixture {
         trader->open();
         trader->set_managed_account_verified(true);
         trader->engine().reconcile(snap("DUR336102", pos), kNow);
-        runner = std::make_unique<Runner>(*trader, cfg, RunnerRules{}, "2026-12-28", kNow + 7200, kNow + 8000,
+        runner = std::make_unique<Runner>(*trader, cfg, rules, "2026-12-28", kNow + 7200, kNow + 8000,
                                           dir.audit());
     }
     // Send an entry and fill it at `px`.
@@ -548,6 +565,182 @@ void test_runner_halts_when_the_external_holding_changes() {
     check(kill_switch_active(d.kill()), "with the kill switch engaged");
 }
 
+void test_oca_pair_rests_stop_and_target_together() {
+    Fixture f(1, true, 3, 0, true);
+    f.open(28381.0);
+    check(f.broker.submits == 3, "entry, stop and target all sent");
+    const Order &stop = f.broker.submitted[1];
+    const Order &tgt = f.broker.submitted[2];
+    check(stop.type == OrderType::Stop && tgt.type == OrderType::Limit, "one stop, one limit target");
+    check(!stop.oca_group.empty() && stop.oca_group == tgt.oca_group, "both rest in the same OCA group");
+    check(std::abs(*tgt.limit_price - 28481.0) < 1e-9, "target at 2R");
+    check(std::abs(stop.quantity - 1) < 1e-9 && std::abs(tgt.quantity - 1) < 1e-9, "each sized to the position");
+    f.broker.ack(stop);
+    f.broker.ack(tgt);
+    f.broker.fill(stop, "s1", 1, 28330.75);
+    f.runner->tick(kNow + 3, std::nullopt);
+    check(f.runner->phase() == Runner::Phase::Flat, "a stop fill closes the position");
+    const auto t = f.trader->engine().find(tgt.client_key);
+    check(t && t->status == ExecStatus::Cancelled, "the broker cancelled the target (OCA)");
+    check(f.broker.submits == 3, "nothing was re-sent");
+    check(!f.trader->engine().reconciliation_required(), "a normal OCA fill is not flagged");
+}
+
+void test_oca_target_fill_cancels_the_stop() {
+    Fixture f(1, true, 3, 0, true);
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted[1];
+    const Order &tgt = f.broker.submitted[2];
+    f.broker.ack(stop);
+    f.broker.ack(tgt);
+    f.broker.fill(tgt, "t1", 1, 28481.0);
+    f.runner->tick(kNow + 3, std::nullopt);
+    check(f.runner->phase() == Runner::Phase::Flat, "a target fill closes the position");
+    const auto st = f.trader->engine().find(stop.client_key);
+    check(st && st->status == ExecStatus::Cancelled, "the stop was cancelled by the OCA group");
+    check(f.broker.submits == 3, "nothing was re-sent");
+}
+
+void test_oca_partial_target_fill_replaces_the_stop() {
+    Fixture f(2, true, 4, 0, true);
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted[1];
+    const Order &tgt = f.broker.submitted[2];
+    f.broker.ack(stop);
+    f.broker.ack(tgt);
+    f.broker.fill(tgt, "t1", 1, 28481.0); // target fills in part: OCA cancels the stop
+    const auto st0 = f.trader->engine().find(stop.client_key);
+    check(st0 && st0->status == ExecStatus::Cancelled, "a partial target fill cancels the stop");
+    f.runner->tick(kNow + 3, std::nullopt);
+    check(f.runner->phase() == Runner::Phase::Open, "still open with the remainder");
+    check(std::abs(f.trader->position() - 1) < 1e-9, "one contract left");
+    check(f.broker.submits == 4, "a new stop is placed for the remainder");
+    const Order &stop2 = f.broker.submitted.back();
+    check(stop2.type == OrderType::Stop && std::abs(stop2.quantity - 1) < 1e-9, "stop sized to the remainder");
+    check(stop2.oca_group == tgt.oca_group, "joins the same OCA group as the working target");
+    check(stop2.client_key != stop.client_key, "a fresh key, not the cancelled one");
+}
+
+void test_oca_partial_stop_fill_replaces_the_target() {
+    Fixture f(2, true, 4, 0, true);
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted[1];
+    const Order &tgt = f.broker.submitted[2];
+    f.broker.ack(stop);
+    f.broker.ack(tgt);
+    f.broker.fill(stop, "s1", 1, 28330.9); // stop fills one of two: OCA cancels the target
+    const auto tg0 = f.trader->engine().find(tgt.client_key);
+    check(tg0 && tg0->status == ExecStatus::Cancelled, "a partial stop fill cancels the target");
+    f.runner->tick(kNow + 3, std::nullopt);
+    check(f.runner->phase() == Runner::Phase::Open, "still open with the remainder");
+    check(f.broker.submits == 4, "a fresh target is placed for the remainder");
+    const Order &tgt2 = f.broker.submitted.back();
+    check(tgt2.type == OrderType::Limit && std::abs(tgt2.quantity - 1) < 1e-9, "target sized to the remainder");
+    check(tgt2.client_key != tgt.client_key, "under a new key");
+}
+
+void test_oca_rejected_stop_halts() {
+    Fixture f(1, true, 3, 0, true);
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted[1];
+    const Order &tgt = f.broker.submitted[2];
+    f.broker.ack(stop);
+    f.broker.ack(tgt);
+    f.broker.status(stop, OrderStatus::Rejected, 0, "exchange rejected");
+    f.runner->tick(kNow + 3, std::nullopt);
+    check(f.runner->halted() && f.runner->halt_reason() == "protective stop rejected",
+          "a rejected stop halts the runner");
+    check(kill_switch_active(f.dir.kill()), "and engages the kill switch");
+    check(f.broker.submits == 3, "nothing re-sent after the rejection");
+}
+
+void test_oca_disconnect_leaves_both_at_the_broker() {
+    Fixture f(1, true, 3, 0, true);
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted[1];
+    const Order &tgt = f.broker.submitted[2];
+    f.broker.ack(stop);
+    f.broker.ack(tgt);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 3, std::nullopt);
+    check(f.runner->halted(), "the runner halts on the disconnect");
+    check(f.broker.cancels == 0, "it cancels nothing while disconnected");
+    const auto st = f.trader->engine().find(stop.client_key);
+    const auto tg = f.trader->engine().find(tgt.client_key);
+    check(st && st->status == ExecStatus::Acknowledged && tg && tg->status == ExecStatus::Acknowledged,
+          "both broker-held orders remain working");
+}
+
+void test_oca_flatten_race() {
+    Fixture f(1, true, 3, 0, true);
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted[1];
+    const Order &tgt = f.broker.submitted[2];
+    f.broker.ack(stop);
+    f.broker.ack(tgt);
+    f.runner->tick(kNow + 7200, std::nullopt); // deadline: cancel both
+    check(f.broker.cancels == 2, "both OCA orders cancelled before flattening");
+    check(f.broker.submits == 3, "no flatten while the cancels are in flight");
+    // The target fills in the race.
+    f.broker.fill(tgt, "race1", 1, 28481.0);
+    f.runner->tick(kNow + 7201, std::nullopt);
+    check(f.runner->phase() == Runner::Phase::Flat, "the fill in the race wins");
+    check(f.broker.submits == 3, "no market flatten after the position is gone");
+}
+
+void test_oca_restart_adopts_both_orders() {
+    TempDir d;
+    FakeBroker broker;
+    TrialConfig cfg = configured(d);
+    ExecLimits limits = exec_limits();
+    std::int64_t deadline = kNow + 7200;
+    Order stop_order, target_order;
+    {
+        auto journal = std::make_unique<EventJournal>(d.journal());
+        PaperTrader t(broker, *journal, limits, cfg, "DUR336102", d.audit());
+        t.open();
+        t.set_managed_account_verified(true);
+        t.engine().reconcile(snap("DUR336102"), kNow);
+        RunnerRules rules;
+        rules.oca_pair = true;
+        Runner r(t, cfg, rules, "2026-12-28", deadline, deadline + 800, d.audit());
+        r.on_signal(long_signal(), live(28380.75, 28381.0), kNow);
+        const Order &o = broker.submitted.back();
+        broker.ack(o);
+        broker.fill(o, "e1", 1, 28381.0);
+        r.tick(kNow + 1, std::nullopt);
+        r.tick(kNow + 2, std::nullopt);
+        check(broker.submits == 3, "stop and target resting before the restart");
+        stop_order = broker.submitted[1];
+        target_order = broker.submitted[2];
+    }
+    {
+        auto journal = std::make_unique<EventJournal>(d.journal());
+        PaperTrader t(broker, *journal, limits, cfg, "DUR336102", d.audit());
+        t.open();
+        t.set_managed_account_verified(true);
+        BrokerSnapshot s = snap("DUR336102", 1);
+        OrderState a, b;
+        a.order = stop_order;
+        a.order.id = 81;
+        a.status = OrderStatus::Submitted;
+        b.order = target_order;
+        b.order.id = 82;
+        b.status = OrderStatus::Submitted;
+        s.open_orders.push_back(a);
+        s.open_orders.push_back(b);
+        t.engine().reconcile(s, kNow + 60);
+        RunnerRules rules;
+        rules.oca_pair = true;
+        Runner r(t, cfg, rules, "2026-12-28", deadline, deadline + 800, d.audit());
+        r.recover(kNow + 60);
+        check(r.phase() == Runner::Phase::Open, "position recovered after the restart");
+        check(r.stop_key() == stop_order.client_key, "the working stop is adopted");
+        r.tick(kNow + 70, std::nullopt);
+        check(broker.submits == 3, "neither order is re-sent after the restart");
+    }
+}
+
 void test_disconnect_halts() {
     Fixture f;
     f.open(28381.0);
@@ -634,6 +827,14 @@ int main() {
     test_competing_exits_that_both_fill_are_flagged();
     test_partial_fill_is_protected_while_the_entry_works();
     test_runner_halts_when_the_external_holding_changes();
+    test_oca_pair_rests_stop_and_target_together();
+    test_oca_target_fill_cancels_the_stop();
+    test_oca_partial_target_fill_replaces_the_stop();
+    test_oca_partial_stop_fill_replaces_the_target();
+    test_oca_rejected_stop_halts();
+    test_oca_disconnect_leaves_both_at_the_broker();
+    test_oca_flatten_race();
+    test_oca_restart_adopts_both_orders();
     test_disconnect_halts();
     test_unverifiable_position_halts();
     test_restart_recovers_the_open_position();

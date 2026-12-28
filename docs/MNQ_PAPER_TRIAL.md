@@ -197,3 +197,18 @@ in a process, and arming.
   submit/cancel path exists in it; the adapter refuses submission read-only.
 - Entry window is exchange time (America/Chicago) with the US DST rule; `utc_from_ct()` is used
   for the close (16:00 CT) and the flatten (15:09 CT). Tests cover both offsets.
+
+
+## 13. OCA pair mode and baseline wiring
+
+- `RunnerRules::oca_pair` (default off) rests stop and target together in one OCA group
+  (adapter sends ocaGroup/ocaType 1); partial fills are replaced, a rejected stop halts, a
+  disconnect leaves both orders at the broker, a flatten cancels both first. Fake-broker tests:
+  8 new cases (141 runner checks total). docs/MNQ_PROTECTION_ANALYSIS.md has the verified IBKR
+  behaviour vs the assumptions and the remaining unprotected intervals.
+- mnq_runner --baseline loads an operator-approved baseline only; an unapproved proposal is
+  refused with a message. The proposed AAPL baseline and its verification are in
+  docs/MNQ_AAPL_BASELINE.md.
+- Fixed a latent bug in the runner: order() returned a pointer into a temporary optional from
+  ExecutionEngine::find(), so the object it pointed at was already gone (diagnosed while adding
+  the OCA path; it had made the target branch read garbage). It now returns the optional by value.

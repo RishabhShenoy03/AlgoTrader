@@ -55,3 +55,62 @@ unprotected for up to `entry_timeout_s` while the remainder of the entry worked.
    after a second fill. Only the resting stop survives this process.
 4. A rejected or cancelled stop with an open position halts the runner; the position is then
    unprotected until an operator acts.
+
+## OCA pair mode: implemented behind a flag, tested with the fake broker
+
+`RunnerRules::oca_pair` (default **off**, awaiting a decision) makes the runner place the stop
+and the target together as one OCA group (`ocaGroup = "mnq:<session>:oca"`, `ocaType = 1`,
+cancel-with-block; the adapter sends these fields). When one fills, IBKR cancels the other;
+the runner no longer cancels the stop to send the target, so that cancel-to-replace interval
+disappears.
+
+What the fake broker simulates and the runner is tested to do (`paper_runner_tests`, 141 checks):
+
+- entry fills -> stop (Stop) and target (Limit) both resting in the same group, sized to the
+  position (same tick as the entry becomes terminal; the target is placed on the next tick);
+- stop fill -> target cancelled by the group -> flat, nothing re-sent, not flagged;
+- target fill -> stop cancelled by the group -> flat;
+- **partial target fill** -> group cancels the stop -> runner places a new stop for the
+  remainder in the same group; **partial stop fill** -> group cancels the target -> runner places
+  a new target for the remainder under a new key;
+- rejected stop -> halt ("protective stop rejected") + kill switch; rejected target -> halt;
+- disconnect -> halt, nothing cancelled, both orders remain working at the broker;
+- deadline flatten -> cancel both, wait until both are terminal, then market for the position;
+  a fill in the race leaves no position and no flatten is sent;
+- restart with both orders open at the broker -> adopted, neither re-sent.
+
+## Verified IBKR behaviour vs assumptions in the tests
+
+Verified (IBKR Campus / TWS API docs):
+
+- OCA: orders sharing `ocaGroup` are one-cancels-all; `ocaType 1` cancels the rest "when one
+  order or part of an order executes"; "with block" means only one order in the group is routed
+  at a time (overfill protection). A partial execution also triggers cancellation of the rest.
+- Bracket: children carry `parentId`, are inactive until the parent fills, are cancelled with
+  the parent; whichever child fills first, IBKR cancels the other (it is an OCA group).
+- A stop order is held by the broker and becomes a market order when triggered; the fill price
+  is not guaranteed.
+
+Assumptions in the fake broker (true by construction there, not tested against IBKR):
+
+- that IBKR cancels the sibling on a partial fill exactly as documented (documents say "in
+  whole or in part"; we cannot place orders to confirm);
+- that the sibling cancellation arrives promptly at the engine (ours is immediate);
+- that an order can be added to an existing `ocaGroup` after the first was sent (the runner
+  does this when it replaces a partial fill's sibling);
+- **unknown**: whether bracket children become active on a *partial* parent fill. IBKR says
+  "when the parent fills" without addressing partials. This is why the runner does not use a
+  parent-linked bracket: a children-after-entry structure needs its own test before arming.
+
+## Remaining unprotected intervals (both modes)
+
+1. Entry fill -> stop acknowledged at IBKR (short, but real).
+2. OCA mode: target partially fills -> the group cancels the stop -> until the replacement stop
+   is acknowledged, the remaining position has no stop (only the remaining target).
+3. OCA mode: after a stop is rejected/cancelled the runner halts; the position is unprotected
+   until an operator acts (a stop partial fill's remaining stop still works, so this is the
+   rejected/cancelled case only).
+4. Flatten: between the cancel requests and the market order being acknowledged.
+5. Disconnect / process down: the resting broker orders survive, but the runner cannot resize,
+   place replacements or flatten until it is back.
+6. A gap through the stop: protection exists, price does not.
