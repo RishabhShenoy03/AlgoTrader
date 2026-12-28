@@ -99,8 +99,8 @@ TrialConfig configured(const TempDir &d, int qty = 1) {
     c.max_order_notional = 60000.0 * qty;
     c.max_daily_loss = 300;
     c.stale_cutoff_s = 120;
-    c.window_start_utc = "13:30";
-    c.window_end_utc = "19:00";
+    c.window_start_ct = "08:30";
+    c.window_end_ct = "14:00";
     c.allowed_accounts = {"DUR336102"};
     c.kill_file = d.kill();
     return c;
@@ -148,10 +148,11 @@ struct Fixture {
     std::unique_ptr<Runner> runner;
     double pos{};
 
-    explicit Fixture(int qty = 1, bool new_journal = true) {
+    explicit Fixture(int qty = 1, bool new_journal = true, int outstanding = 2, int max_pos = 0) {
         cfg = configured(dir, qty);
         limits = exec_limits();
-        limits.max_position_contracts = qty;
+        limits.max_outstanding_orders = outstanding;
+        limits.max_position_contracts = max_pos > 0 ? max_pos : qty;
         limits.max_order_notional = 60000.0 * qty;
         make(new_journal);
     }
@@ -175,6 +176,7 @@ struct Fixture {
         broker.ack(o);
         broker.fill(o, "entry-fill", o.quantity, px);
         runner->tick(kNow + 1, std::nullopt);
+        runner->tick(kNow + 2, std::nullopt); // places the resting broker stop
         return o;
     }
 };
@@ -246,45 +248,56 @@ void test_entry_rejection() {
 
 // ---------- exits ----------------------------------------------------------------------
 
-void test_stop_exit_reduces_only() {
+void test_stop_exit_rests_at_the_broker() {
     Fixture f;
     f.open(28381.0);
     check(f.runner->phase() == Runner::Phase::Open, "open after the fill");
-    f.runner->tick(kNow + 5, live(28330.5, 28331.0, kNow + 5)); // below the 28331 stop
-    check(f.broker.submits == 2, "stop exit sent");
+    check(f.broker.submits == 2, "entry plus one resting stop");
     const Order &x = f.broker.submitted.back();
-    check(x.side == Side::Sell && std::abs(x.quantity - 1) < 1e-9, "exit sells exactly the position");
-    check(x.type == OrderType::Market, "the stop exits at market");
-    check(x.client_key.ends_with(":exit-stop"), "tagged as a stop exit");
+    check(x.type == OrderType::Stop, "the protective exit is a broker-held stop order");
+    check(x.stop_price && std::abs(*x.stop_price - 28331.0) < 1e-9, "stop trigger at entry - 50 points");
+    check(x.side == Side::Sell && std::abs(x.quantity - 1) < 1e-9, "for exactly the position");
+    check(x.client_key.ends_with(":exit-stop"), "tagged as a stop");
+    // The feed falling below the stop creates no second order: the broker holds this one.
+    f.runner->tick(kNow + 5, live(28300.0, 28300.25, kNow + 5));
+    check(f.broker.submits == 2, "no runner-side stop on top of the broker stop");
     f.broker.ack(x);
     f.broker.fill(x, "x1", 1, 28330.75);
     f.runner->tick(kNow + 6, std::nullopt);
     check(f.runner->phase() == Runner::Phase::Flat, "flat after the stop fills");
     check(std::abs(f.trader->position()) < 1e-9, "position closed");
 }
-
-void test_target_exit_is_a_limit() {
+void test_target_cancels_the_stop_then_sends_a_limit() {
     Fixture f;
     f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
     f.runner->tick(kNow + 5, live(28481.25, 28481.5, kNow + 5)); // at the 28481 target
-    check(f.broker.submits == 2, "target exit sent");
+    check(f.broker.cancels == 1, "the resting stop is cancelled first");
+    check(f.broker.submits == 2, "nothing is sent while the stop is still working");
+    f.broker.status(stop, OrderStatus::Cancelled, 0);
+    f.runner->tick(kNow + 6, live(28481.25, 28481.5, kNow + 6));
+    check(f.broker.submits == 3, "target sent once the stop is terminal");
     const Order &x = f.broker.submitted.back();
-    check(x.type == OrderType::Limit && std::abs(*x.limit_price - 28481.0) < 1e-9, "target is a limit at the target");
+    check(x.type == OrderType::Limit && x.limit_price && *x.limit_price == 28481.0, "limit at the target");
     check(x.side == Side::Sell, "selling the long");
+    check(x.client_key.ends_with(":exit-target"), "tagged as the target");
 }
-
-void test_timed_flatten_is_a_market_reduce_and_survives_kill_switch() {
+void test_timed_flatten_cancels_the_stop_then_exits() {
     Fixture f;
     f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
     engage_kill_switch(f.dir.kill(), "operator stopped new entries");
     f.runner->tick(kNow + 7200, std::nullopt); // the deadline
-    check(f.broker.submits == 2, "flatten sent despite the kill switch");
+    check(f.broker.cancels == 1, "the stop is cancelled before the flatten");
+    check(f.broker.submits == 2, "flatten waits for the stop to be terminal");
+    f.broker.status(stop, OrderStatus::Cancelled, 0);
+    f.runner->tick(kNow + 7201, std::nullopt);
+    check(f.broker.submits == 3, "flatten sent despite the kill switch");
     const Order &x = f.broker.submitted.back();
     check(x.type == OrderType::Market, "flatten is at market");
-    check(std::abs(x.quantity - 1) < 1e-9 && x.side == Side::Sell, "for exactly the open position");
+    check(x.side == Side::Sell && std::abs(x.quantity - 1) < 1e-9, "for exactly the open position");
     check(x.client_key.ends_with(":exit-flatten"), "tagged as the flatten");
 }
-
 // ---------- safety: stale position, concurrency, overfill, unverifiable -----------------
 
 void test_no_exit_without_a_position() {
@@ -302,17 +315,19 @@ void test_no_exit_without_a_position() {
     // A stale stop after the position is already closed: the runner is flat and stays flat.
     Fixture f;
     f.open(28381.0);
-    f.runner->tick(kNow + 7200, std::nullopt); // flatten
+    const Order &stop = f.broker.submitted.back();
+    f.runner->tick(kNow + 7200, std::nullopt);
+    f.broker.status(stop, OrderStatus::Cancelled, 0);
+    f.runner->tick(kNow + 7201, std::nullopt);
     const Order &x = f.broker.submitted.back();
     f.broker.ack(x);
     f.broker.fill(x, "f1", 1, 28379.0);
-    f.runner->tick(kNow + 7201, std::nullopt);
+    f.runner->tick(kNow + 7202, std::nullopt);
     check(f.runner->phase() == Runner::Phase::Flat, "flat after the flatten");
     const int before = f.broker.submits;
-    f.runner->tick(kNow + 7202, live(28000.0, 28000.25, kNow + 7202)); // would have been far below the stop
-    check(f.broker.submits == before, "a late stop signal on a flat book sends nothing");
+    f.runner->tick(kNow + 7203, live(28000.0, 28000.25, kNow + 7203));
+    check(f.broker.submits == before, "a late quote on a flat book sends nothing");
 }
-
 void test_exit_never_exceeds_the_position() {
     Fixture f;
     f.open(28381.0);
@@ -323,35 +338,122 @@ void test_exit_never_exceeds_the_position() {
     const auto r = f.trader->submit_reduce(exit, 2, PriceMark{28330.0, PriceSource::Live, kNow}, kNow + 10, why);
     check(r == ExecResult::Blocked, "an exit larger than the position is refused");
     check(why == "reduce quantity exceeds the open position", "and says why");
-    check(f.broker.submits == 1, "no order left the building");
+    check(f.broker.submits == 2, "no order left the building");
 }
 
 void test_concurrent_exits_are_refused() {
     Fixture f;
     f.open(28381.0);
-    f.runner->tick(kNow + 5, live(28330.5, 28331.0, kNow + 5)); // stop exit working
-    check(f.broker.submits == 2, "one exit working");
-    // Before that exit fills, the market touches the target: no second exit.
+    f.runner->tick(kNow + 5, live(28490.0, 28490.25, kNow + 5)); // target touched: cancel stop
+    check(f.broker.cancels == 1 && f.broker.submits == 2, "cancel requested, no second exit yet");
     f.runner->tick(kNow + 6, live(28490.0, 28490.25, kNow + 6));
-    check(f.broker.submits == 2, "a second, concurrent exit is not sent");
+    check(f.broker.submits == 2, "still one exit while the stop is working");
+    const Order &stop = f.broker.submitted.back();
+    f.broker.status(stop, OrderStatus::Cancelled, 0);
+    f.runner->tick(kNow + 7, live(28490.0, 28490.25, kNow + 7));
+    check(f.broker.submits == 3, "target sent after the stop is terminal");
+    const Order &tgt = f.broker.submitted.back();
+    f.broker.ack(tgt);
+    f.runner->tick(kNow + 8, live(28490.0, 28490.25, kNow + 8));
+    check(f.broker.submits == 3, "no duplicate target while one is working");
 }
 
+void test_stop_filling_during_the_cancel_race() {
+    Fixture g;
+    g.open(28381.0);
+    const Order &stop = g.broker.submitted.back();
+    g.broker.ack(stop);
+    g.runner->tick(kNow + 5, live(28490.0, 28490.25, kNow + 5)); // cancel requested for the target
+    g.broker.fill(stop, "race1", 1, 28330.9); // the stop actually fills first
+    g.runner->tick(kNow + 6, live(28490.0, 28490.25, kNow + 6));
+    check(g.runner->phase() == Runner::Phase::Flat, "a stop fill during the race wins");
+    check(g.broker.submits == 2, "no target after the position is gone");
+}
 void test_overfill_halts_and_arms_the_kill_switch() {
     Fixture f;
     f.open(28381.0);
-    f.runner->tick(kNow + 5, live(28330.5, 28331.0, kNow + 5));
     const Order &x = f.broker.submitted.back();
     f.broker.ack(x);
-    f.broker.fill(x, "x1", 2, 28330.75); // broker fills twice what was ordered
+    f.broker.fill(x, "x1", 2, 28330.75); // the broker fills twice what was ordered
     f.runner->tick(kNow + 6, std::nullopt);
     check(f.runner->halted(), "a fill larger than the order halts the runner");
-    // The engine refuses to book the excess: the position stays +1 rather than reversing.
-    check(std::abs(f.trader->position() - 1) < 1e-9, "the excess fill is not booked, so the position cannot reverse");
-    check(f.trader->engine().halted(), "the engine itself fails closed on the overfill");
+    // A local guard cannot undo a broker fill: the full execution is booked, so the ledger now
+    // shows the reversed position the broker actually holds.
+    check(std::abs(f.trader->position() + 1) < 1e-9, "the full broker-reported execution is booked");
+    check(f.trader->engine().reconciliation_required(), "the overfill is flagged for reconciliation");
+    check(f.trader->engine().halted(), "the engine halts automated orders on the overfill");
     check(kill_switch_active(f.dir.kill()), "the halt engages the kill switch");
-    const int before = f.broker.submits;
-    f.runner->tick(kNow + 7, live(28000.0, 28000.25, kNow + 7));
-    check(f.broker.submits == before, "a halted runner sends nothing");
+    // A plain snapshot reconcile is not enough: the flag survives it.
+    f.trader->engine().reconcile(snap("DUR336102", -1), kNow + 8);
+    check(f.trader->engine().reconciliation_required() && f.trader->engine().halted(),
+          "reconciliation of the snapshot does not silently clear the overfill flag");
+    bool threw = false;
+    try { f.trader->engine().resume(); } catch (const std::exception &) { threw = true; }
+    check(threw, "resume refuses until the overfill is acknowledged");
+    f.trader->engine().acknowledge_reconciliation("operator checked TWS", kNow + 9);
+    f.trader->engine().resume();
+    check(!f.trader->engine().halted(), "only an explicit acknowledgement clears it");
+}
+void test_late_fill_after_cancel_request() {
+    Fixture f(2);
+    f.runner->on_signal(long_signal(), live(28380.75, 28381.0), kNow);
+    const Order &o = f.broker.submitted.back();
+    f.broker.ack(o);
+    f.broker.fill(o, "p1", 1, 28381.0);
+    f.runner->tick(kNow + 61, std::nullopt); // cancels the remainder
+    check(f.broker.cancels == 1, "cancel requested");
+    // The second contract fills before the cancel reaches the broker: within the order, so it
+    // is booked and the order ends Filled, not flagged.
+    f.broker.fill(o, "late1", 1, 28381.25);
+    f.broker.status(o, OrderStatus::Cancelled, 2);
+    f.runner->tick(kNow + 62, std::nullopt);
+    check(std::abs(f.trader->position() - 2) < 1e-9, "a late fill within the order is booked");
+    check(!f.trader->engine().reconciliation_required(), "a fill within the order is not an overfill");
+    check(f.runner->phase() == Runner::Phase::Open, "the runner manages the full position");
+
+    // Now a late fill larger than the remainder: flagged, booked in full, halted.
+    Fixture g(2);
+    g.runner->on_signal(long_signal(), live(28380.75, 28381.0), kNow);
+    const Order &e = g.broker.submitted.back();
+    g.broker.ack(e);
+    g.broker.fill(e, "p1", 1, 28381.0);
+    g.runner->tick(kNow + 61, std::nullopt);
+    g.broker.fill(e, "late2", 2, 28381.25); // 3 in total for a 2-lot order
+    g.runner->tick(kNow + 62, std::nullopt);
+    check(std::abs(g.trader->position() - 3) < 1e-9, "the excess late fill is booked in full");
+    check(g.trader->engine().reconciliation_required(), "and flagged");
+    check(g.runner->halted(), "the runner halts");
+}
+
+void test_competing_exits_that_both_fill_are_flagged() {
+    // Position limit 2 so the engine will accept two reduce-only exits that each fit on their
+    // own; a real broker can still end up with two exits after a reconnect or an external bracket.
+    Fixture f(1, true, 4, 2);
+    f.open(28381.0);
+    // Two reducing exits exist at once at the engine (as if a stop and a target had both been
+    // placed): each is a legal reduce-only order for the full position.
+    Signal a = long_signal();
+    a.side = Side::Sell;
+    a.tag = "exit-stop";
+    Signal b = a;
+    b.tag = "exit-target";
+    std::string why;
+    const PriceMark mark{28330.0, PriceSource::Live, kNow};
+    check(f.trader->submit_reduce(a, 1, mark, kNow + 5, why) == ExecResult::Submitted, "first exit accepted");
+    const auto r2 = f.trader->submit_reduce(b, 1, mark, kNow + 5, why);
+    if (r2 != ExecResult::Submitted)
+        std::cerr << "second exit refused: " << why << "\n";
+    check(r2 == ExecResult::Submitted, "second exit accepted by the engine");
+    const Order &o1 = f.broker.submitted[f.broker.submitted.size() - 2];
+    const Order &o2 = f.broker.submitted.back();
+    f.broker.ack(o1);
+    f.broker.ack(o2);
+    f.broker.fill(o1, "x1", 1, 28330.0);
+    check(std::abs(f.trader->position()) < 1e-9, "first exit closes the position");
+    f.broker.fill(o2, "x2", 1, 28481.0);
+    check(std::abs(f.trader->position() + 1) < 1e-9, "the second fill opens a short that was never intended");
+    check(f.trader->engine().reconciliation_required(), "a fill that reverses the position is flagged");
+    check(f.trader->engine().halted(), "and stops automated orders");
 }
 
 void test_disconnect_halts() {
@@ -360,7 +462,7 @@ void test_disconnect_halts() {
     f.broker.connected = false;
     f.runner->tick(kNow + 5, std::nullopt);
     check(f.runner->halted(), "a disconnected broker halts the runner");
-    check(f.broker.submits == 1, "nothing was sent while disconnected");
+    check(f.broker.submits == 2, "nothing new was sent while disconnected");
     check(kill_switch_active(f.dir.kill()), "and the kill switch is engaged");
 }
 
@@ -380,6 +482,7 @@ void test_restart_recovers_the_open_position() {
     TrialConfig cfg = configured(d);
     ExecLimits limits = exec_limits();
     std::int64_t deadline = kNow + 7200;
+    Order stop_order;
     {
         auto journal = std::make_unique<EventJournal>(d.journal());
         PaperTrader t(broker, *journal, limits, cfg, "DUR336102", d.audit());
@@ -392,19 +495,30 @@ void test_restart_recovers_the_open_position() {
         broker.ack(o);
         broker.fill(o, "e1", 1, 28381.0);
         r.tick(kNow + 1, std::nullopt);
+        r.tick(kNow + 2, std::nullopt); // broker stop placed
         check(r.phase() == Runner::Phase::Open, "open before the restart");
+        check(broker.submits == 2 && broker.submitted.back().type == OrderType::Stop, "stop resting at the broker");
+        stop_order = broker.submitted.back();
     }
     {
         auto journal = std::make_unique<EventJournal>(d.journal());
         PaperTrader t(broker, *journal, limits, cfg, "DUR336102", d.audit());
         t.open();
         t.set_managed_account_verified(true);
-        t.engine().reconcile(snap("DUR336102", 1), kNow + 60);
+        BrokerSnapshot s = snap("DUR336102", 1);
+        OrderState os;
+        os.order = stop_order;
+        os.order.id = 77; // broker's own id after reconnection
+        os.status = OrderStatus::Submitted;
+        os.filled_quantity = 0;
+        s.open_orders.push_back(os);
+        t.engine().reconcile(s, kNow + 60);
         Runner r(t, cfg, RunnerRules{}, "2026-12-28", deadline, deadline + 800, d.audit());
         r.recover(kNow + 60);
         check(r.phase() == Runner::Phase::Open, "the open position is adopted after a restart");
+        check(r.stop_key() == stop_order.client_key, "the working stop is adopted, not re-sent");
         r.tick(kNow + 70, live(28330.5, 28331.0, kNow + 70));
-        check(broker.submits == 2, "the protective stop applies to the recovered position");
+        check(broker.submits == 2, "no second stop after the restart");
     }
 }
 
@@ -416,13 +530,16 @@ int main() {
     test_kill_switch_blocks_entry();
     test_partial_fill_then_entry_timeout();
     test_entry_rejection();
-    test_stop_exit_reduces_only();
-    test_target_exit_is_a_limit();
-    test_timed_flatten_is_a_market_reduce_and_survives_kill_switch();
+    test_stop_exit_rests_at_the_broker();
+    test_target_cancels_the_stop_then_sends_a_limit();
+    test_timed_flatten_cancels_the_stop_then_exits();
     test_no_exit_without_a_position();
     test_exit_never_exceeds_the_position();
     test_concurrent_exits_are_refused();
+    test_stop_filling_during_the_cancel_race();
     test_overfill_halts_and_arms_the_kill_switch();
+    test_late_fill_after_cancel_request();
+    test_competing_exits_that_both_fill_are_flagged();
     test_disconnect_halts();
     test_unverifiable_position_halts();
     test_restart_recovers_the_open_position();

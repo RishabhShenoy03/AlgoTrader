@@ -97,8 +97,8 @@ TrialConfig configured(const TempDir &d) {
     c.max_order_notional = 60000;
     c.max_daily_loss = 300;
     c.stale_cutoff_s = 120;
-    c.window_start_utc = "13:30";
-    c.window_end_utc = "19:00";
+    c.window_start_ct = "08:30";
+    c.window_end_ct = "14:00";
     c.allowed_accounts = {"DUR336102"};
     c.kill_file = d.kill();
     return c;
@@ -226,6 +226,32 @@ void test_stale_and_missing_quote() {
     missing.source = PriceSource::Missing;
     missing.price = 0;
     check(!f.trader->dry_run(orb_signal(), missing, kInWindow, why).allowed, "a missing quote is refused");
+}
+
+void test_exchange_time_window_and_dst() {
+    TrialConfig c;
+    c.use_exchange_time = true;
+    c.window_start_ct = "08:30";
+    c.window_end_ct = "14:00";
+    // Winter (CST, UTC-6): 08:30-14:00 CT is 14:30-20:00 UTC.
+    check(utc_from_ct("2026-12-28", "08:30") == 1798468200, "winter 08:30 CT is 14:30 UTC");
+    check(in_window(c, 1798468200), "winter open at 08:30 CT");
+    check(in_window(c, utc_from_ct("2026-12-28", "14:00")), "winter open at 14:00 CT");
+    check(!in_window(c, utc_from_ct("2026-12-28", "15:09")), "15:09 CT is after the entry window");
+    check(!in_window(c, utc_from_ct("2026-12-28", "08:29")), "one minute before the open is outside");
+    check(!in_window(c, utc_from_ct("2026-12-28", "14:01")), "one minute after the close is outside");
+    // Summer (CDT, UTC-5): 08:30-14:00 CT is 13:30-19:00 UTC. A fixed UTC window would be
+    // an hour wrong on one side of the year or the other.
+    check(utc_from_ct("2027-07-06", "08:30") == 1814880600, "summer 08:30 CT is 13:30 UTC");
+    check(in_window(c, 1814880600), "summer open at 08:30 CT");
+    check(utc_from_ct("2027-07-06", "16:00") == 1814907600, "summer close 16:00 CT is 21:00 UTC");
+    check(utc_from_ct("2026-12-28", "16:00") == 1798495200, "winter close 16:00 CT is 22:00 UTC");
+    // The old fixed-UTC config still works when asked for explicitly.
+    TrialConfig u;
+    u.use_exchange_time = false;
+    u.window_start_utc = "13:30";
+    u.window_end_utc = "19:00";
+    check(in_window(u, 1797000000), "legacy UTC window still readable");
 }
 
 void test_outside_window_refused() {
@@ -443,6 +469,7 @@ int main() {
     test_wrong_or_unknown_environment();
     test_unconfigured_limits_refuse_to_arm();
     test_stale_and_missing_quote();
+    test_exchange_time_window_and_dst();
     test_outside_window_refused();
     test_kill_switch_blocks_new_orders();
     test_risk_limits_reject();

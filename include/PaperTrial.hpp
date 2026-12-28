@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <ctime>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -41,6 +42,12 @@ struct TrialConfig {
     double max_order_notional{0};    // 0 = not authorised: arming refuses
     double max_daily_loss{0};        // 0 = not authorised: arming refuses
     int stale_cutoff_s{0};           // 0 = not authorised: arming refuses
+    // Entry window. Exchange-local time (America/Chicago) by default: a fixed UTC window is
+    // wrong by an hour across daylight saving. window_start_utc/end stay readable for old
+    // configs when use_exchange_time = no.
+    bool use_exchange_time{true};
+    std::string window_start_ct{"08:30"};
+    std::string window_end_ct{"14:00"};
     std::string window_start_utc{"13:30"};
     std::string window_end_utc{"19:00"};
     std::vector<std::string> allowed_accounts;
@@ -110,6 +117,9 @@ inline TrialConfig load_trial_config(const std::string &path) {
     c.stale_cutoff_s = static_cast<int>(num("stale_cutoff_s", 0));
     c.window_start_utc = get("window_start_utc", c.window_start_utc);
     c.window_end_utc = get("window_end_utc", c.window_end_utc);
+    c.window_start_ct = get("window_start_ct", c.window_start_ct);
+    c.window_end_ct = get("window_end_ct", c.window_end_ct);
+    c.use_exchange_time = get("use_exchange_time", c.use_exchange_time ? "yes" : "no") == "yes";
     c.allowed_accounts = split_list(get("allowed_accounts"));
     c.kill_file = get("kill_file");
     c.armed = get("armed", "no") == "yes";
@@ -151,6 +161,7 @@ struct Signal {
     std::string tag;
     OrderType type{OrderType::Market};
     std::optional<double> limit_price;
+    std::optional<double> stop_price;
     // One entry order per arm, session and side, ever. Repeats, restarts and duplicate events
     // all map onto the same key, which the execution journal refuses to reuse.
     std::string client_key() const {
@@ -205,8 +216,51 @@ struct Verdict {
 
 inline std::string hhmm(const std::string &t) { return t; }
 
+// America/Chicago offset in seconds (CST -6h, CDT -5h) by the US rule: second Sunday of March
+// 02:00 local to first Sunday of November 02:00 local. No tz database dependency.
+inline int chicago_offset_s(std::int64_t utc) {
+    const std::time_t t = static_cast<std::time_t>(utc);
+    std::tm g{};
+    gmtime_r(&t, &g);
+    const int year = g.tm_year + 1900;
+    const auto nth_sunday = [year](int month, int n) {
+        std::tm first{};
+        first.tm_year = year - 1900;
+        first.tm_mon = month;
+        first.tm_mday = 1;
+        std::time_t tt = timegm(&first);
+        std::tm f{};
+        gmtime_r(&tt, &f);
+        return 1 + ((7 - f.tm_wday) % 7) + (n - 1) * 7;
+    };
+    std::tm start{};
+    start.tm_year = year - 1900;
+    start.tm_mon = 2;
+    start.tm_mday = nth_sunday(2, 2);
+    start.tm_hour = 8; // 02:00 CST
+    std::tm end{};
+    end.tm_year = year - 1900;
+    end.tm_mon = 10;
+    end.tm_mday = nth_sunday(10, 1);
+    end.tm_hour = 7; // 02:00 CDT
+    const std::time_t a = timegm(&start), b = timegm(&end);
+    return (t >= a && t < b) ? -5 * 3600 : -6 * 3600;
+}
+
+// UTC instant of an exchange-local date/time ("YYYY-MM-DD", "HH:MM" in America/Chicago).
+inline std::int64_t utc_from_ct(const std::string &date, const std::string &time) {
+    std::tm d{};
+    d.tm_year = std::stoi(date.substr(0, 4)) - 1900;
+    d.tm_mon = std::stoi(date.substr(5, 2)) - 1;
+    d.tm_mday = std::stoi(date.substr(8, 2));
+    d.tm_hour = std::stoi(time.substr(0, 2));
+    d.tm_min = std::stoi(time.substr(3, 2));
+    const std::int64_t local = timegm(&d);
+    return local - chicago_offset_s(local); // offset resolved at the local instant
+}
+
 inline bool in_window(const TrialConfig &c, std::int64_t now_utc) {
-    // UTC HH:MM window, compared as minutes of the day. Both ends inclusive.
+    // HH:MM window compared as minutes of the day, in exchange time when configured.
     const auto f = [](const std::string &t) {
         try {
             return std::stoi(t.substr(0, 2)) * 60 + std::stoi(t.substr(3, 2));
@@ -214,12 +268,28 @@ inline bool in_window(const TrialConfig &c, std::int64_t now_utc) {
             return -1;
         }
     };
-    const int lo = f(c.window_start_utc), hi = f(c.window_end_utc);
+    const int lo = f(c.use_exchange_time ? c.window_start_ct : c.window_start_utc);
+    const int hi = f(c.use_exchange_time ? c.window_end_ct : c.window_end_utc);
     if (lo < 0 || hi < 0 || hi <= lo)
         return false; // an unreadable window fails closed
-    const std::int64_t day = now_utc % 86400;
-    const int m = static_cast<int>((day + 86400) % 86400 / 60);
+    const std::int64_t local = c.use_exchange_time ? now_utc + chicago_offset_s(now_utc) : now_utc;
+    const std::int64_t day = ((local % 86400) + 86400) % 86400;
+    const int m = static_cast<int>(day / 60);
     return m >= lo && m <= hi;
+}
+
+// The window must be readable; whether it is open now is a separate question.
+inline bool window_readable(const TrialConfig &c) {
+    const auto f = [](const std::string &t) {
+        try {
+            return std::stoi(t.substr(0, 2)) * 60 + std::stoi(t.substr(3, 2));
+        } catch (...) {
+            return -1;
+        }
+    };
+    const int lo = f(c.use_exchange_time ? c.window_start_ct : c.window_start_utc);
+    const int hi = f(c.use_exchange_time ? c.window_end_ct : c.window_end_utc);
+    return lo >= 0 && hi > lo && hi < 1440 + 1;
 }
 
 // Limits the operator must have set before anything can be armed. A zero is "not authorised",
@@ -235,7 +305,7 @@ inline Verdict limits_configured(const TrialConfig &c) {
         return {false, "stale_cutoff_s not configured"};
     if (c.con_id <= 0)
         return {false, "contract con_id not configured"};
-    if (!in_window(c, 14 * 3600))
+    if (!window_readable(c))
         return {false, "trading window not readable"};
     return {true, ""};
 }
@@ -277,7 +347,14 @@ class PaperTrader {
                 std::string account, std::string audit_path)
         : broker_(broker), journal_(journal), exec_(exec), cfg_(std::move(cfg)),
           account_(std::move(account)), audit_path_(std::move(audit_path)),
-          engine_(broker, journal, exec, account_, cfg_.kill_file) {}
+          engine_(broker, journal, trial_policy(exec), account_, cfg_.kill_file) {}
+
+    // The trial policy: a position is never reversed, and a fill that would is booked and
+    // flagged instead of silently accepted.
+    static ExecLimits trial_policy(ExecLimits l) {
+        l.disallow_position_reversal = true;
+        return l;
+    }
 
     void open() { engine_.open(); }
     ExecutionEngine &engine() { return engine_; }
@@ -351,6 +428,7 @@ class PaperTrader {
         if (!reduce_only && kill_switch_active(cfg_.kill_file)) { why = "kill switch engaged"; return refuse(sig, mark, now_s, why); }
         if (!reduce_only && !in_window(cfg_, now_s)) { why = "outside the trading window"; return refuse(sig, mark, now_s, why); }
         Order intent = order_for(sig, mark, qty);
+        intent.reduce_only = reduce_only;
         ++submit_calls_;
         const ExecResult r = engine_.submit(intent, mark, now_s);
         audit(r == ExecResult::Submitted ? "SUBMIT" : (r == ExecResult::Duplicate ? "DUPLICATE" : "BLOCKED"),
@@ -372,6 +450,8 @@ class PaperTrader {
         o.type = sig.type;
         if (sig.limit_price)
             o.limit_price = sig.limit_price;
+        if (sig.stop_price)
+            o.stop_price = sig.stop_price;
         o.quantity = qty;
         o.created_at = "";
         o.multiplier = cfg_.multiplier;

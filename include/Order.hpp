@@ -7,7 +7,7 @@ namespace algo {
 
 using OrderId = std::uint64_t;
 enum class Side { Buy, Sell };
-enum class OrderType { Market, Limit };
+enum class OrderType { Market, Limit, Stop };
 enum class OrderStatus {
     PendingSubmit,
     Submitted,
@@ -28,10 +28,16 @@ struct Order {
     OrderType type{OrderType::Market};
     double quantity{};
     std::optional<double> limit_price;
+    // Trigger price of a Stop order: the broker holds it and sends a market order when
+    // touched. Unlike the runner-side stop, it survives a disconnect of this process.
+    std::optional<double> stop_price;
     std::string created_at; // UTC timestamp; replay uses a documented session clock.
     // Contract multiplier for notional and realised-P&L maths. Appended last with a
     // default so existing brace initialisers keep their meaning.
     double multiplier{1.0};
+    // Submitted only to reduce an open position. A fill on such an order that opens or
+    // reverses a position is a broker-side surprise and is flagged, never accepted quietly.
+    bool reduce_only{false};
 };
 
 struct OrderUpdate {

@@ -1,6 +1,9 @@
-# MNQ receipt-time paper experiment — rules v1 (FROZEN)
+# MNQ receipt-time paper experiment — rules v1 (FROZEN, superseded by v2 before any evaluation)
 
-Frozen 2026-12-28, before any forward evaluation. Version `receipt-time-v1`. No performance has
+Frozen 2026-12-28, before any forward evaluation. Superseded the same day by version 2
+(`docs/MNQ_RECEIPT_TIME_V2.md`) after review: entry rules are unchanged; the protective stop
+became a broker-held stop order and overfills are booked and flagged rather than refused. No
+signal has been evaluated under v1, so nothing was tuned against a result. Version `receipt-time-v1`. No performance has
 been computed under these rules; there is no result to tune against. Changes require a new
 version and a new freeze, and the previous version stays on record.
 

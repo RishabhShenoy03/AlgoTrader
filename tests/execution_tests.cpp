@@ -2099,12 +2099,18 @@ void test_recovered_fill_larger_than_order_halts() {
     BrokerSnapshot s = snapshot("DU111");
     s.positions[1] = 2.0;
     s.executions.push_back(recovered_fill("exec-big", "paper-1", 77, 2, 4000));
+    engine.reconcile(s, kMonEvening + 60);
+    check(std::abs(engine.position(1) - 2.0) < 1e-9, "the full broker-reported execution is booked");
+    check(engine.reconciliation_required(), "the overfill is flagged for reconciliation");
+    check(engine.halted(), "automated orders stop until it is reconciled");
     bool threw = false;
     try {
-        engine.reconcile(s, kMonEvening + 60);
+        engine.resume();
     } catch (const std::exception &) { threw = true; }
-    check(threw, "an execution larger than the order cannot be booked");
-    check(engine.halted(), "halted instead of inventing an order size");
+    check(threw, "resume refuses while the unexpected execution is unacknowledged");
+    engine.acknowledge_reconciliation("operator checked TWS", kMonEvening + 120);
+    engine.resume();
+    check(!engine.halted() && !engine.reconciliation_required(), "explicit acknowledgement and resume clear it");
 }
 
 void test_missing_execution_history_halts() {

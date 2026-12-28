@@ -64,6 +64,9 @@ struct ExecLimits {
     // A reducing order does not need a current quote to be useful; blocking it on staleness
     // would keep a losing position open precisely when the feed is bad.
     bool allow_non_live_price_for_reducing{true};
+    // The trial never reverses a position. A fill that flips the sign (e.g. two exits both
+    // filling) is booked in full, flagged, and blocks automated orders until acknowledged.
+    bool disallow_position_reversal{false};
     // Count an open position's paper loss at the order's mark towards the daily loss limit.
     // Realised-only is the older behaviour: a position that is down but not closed would pass.
     bool include_unrealized_in_daily_loss{false};
@@ -204,6 +207,12 @@ class ExecutionEngine {
 
     const std::string &account() const noexcept { return account_; }
     bool halted() const noexcept { return halted_; }
+    // A broker-reported execution that the order did not allow (overfill) or that reversed the
+    // position is booked in full: the ledger matches the broker. It is flagged, and automatic
+    // orders stay blocked until an operator acknowledges the reconciliation in person.
+    bool reconciliation_required() const noexcept { return reconciliation_required_; }
+    const std::string &reconciliation_reason() const noexcept { return reconciliation_reason_; }
+    void acknowledge_reconciliation(const std::string &note, std::int64_t now_s);
     const std::string &halt_reason() const noexcept { return halt_reason_; }
     // Why the last submit() was refused. Empty when it was accepted or duplicated.
     const std::string &block_reason() const noexcept { return block_reason_; }
@@ -253,6 +262,7 @@ class ExecutionEngine {
     bool outstanding_exceeded() const;
     double commission_for(const std::string &exec_id) const;
     void fail_closed(const std::string &reason);
+    void mark_unexpected(const std::string &reason);
 
     Broker &broker_;
     EventJournal &journal_;
@@ -281,6 +291,8 @@ class ExecutionEngine {
     bool accounting_incomplete_{};
     bool opened_{};
     bool halted_{true};
+    bool reconciliation_required_{false};
+    std::string reconciliation_reason_;
     std::string halt_reason_{"not reconciled"};
     std::string block_reason_;
 };

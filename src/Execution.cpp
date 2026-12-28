@@ -200,13 +200,15 @@ void ExecutionEngine::replay() {
     for (const auto &r : journal_.replay()) {
         const auto f = split(r.payload);
         if (r.type == "exec_intent") {
-            if (f.size() != 9)
+            if (f.size() != 9 && f.size() != 10 && f.size() != 11)
                 throw std::runtime_error("malformed intent record");
             ExecOrder o;
             o.client_key = f[0];
             o.order.ticker = std::stoull(f[1]);
             o.order.side = f[2] == "buy" ? Side::Buy : Side::Sell;
-            o.order.type = f[3] == "limit" ? OrderType::Limit : OrderType::Market;
+            o.order.type = f[3] == "limit"   ? OrderType::Limit
+                           : f[3] == "stop"  ? OrderType::Stop
+                                             : OrderType::Market;
             o.order.quantity = number(f[4], "quantity");
             const double limit = number(f[5], "limit");
             if (limit > 0)
@@ -214,6 +216,13 @@ void ExecutionEngine::replay() {
             o.order.multiplier = number(f[6], "multiplier");
             o.created_s = static_cast<std::int64_t>(number(f[7], "timestamp"));
             o.order.id = static_cast<OrderId>(number(f[8], "local order id"));
+            if (f.size() >= 10 && f[9] == "1")
+                o.order.reduce_only = true;
+            if (f.size() == 11) {
+                const double sp = number(f[10], "stop price");
+                if (sp > 0)
+                    o.order.stop_price = sp;
+            }
             o.updated_s = o.created_s;
             o.order.client_key = o.client_key;
             orders_[o.client_key] = o;
@@ -323,9 +332,12 @@ void ExecutionEngine::journal_exec(const ExecOrder &o, const std::string &type,
     if (type == "exec_intent") {
         std::ostringstream p;
         p << o.client_key << '|' << o.order.ticker << '|' << (o.order.side == Side::Buy ? "buy" : "sell")
-          << '|' << (o.order.type == OrderType::Limit ? "limit" : "market") << '|' << o.order.quantity
+          << '|' << (o.order.type == OrderType::Limit   ? "limit"
+                     : o.order.type == OrderType::Stop ? "stop"
+                                                       : "market")
+          << '|' << o.order.quantity
           << '|' << o.order.limit_price.value_or(0.0) << '|' << o.order.multiplier << '|' << o.created_s
-          << '|' << o.order.id;
+          << '|' << o.order.id << '|' << (o.order.reduce_only ? 1 : 0) << '|' << o.order.stop_price.value_or(0.0);
         payload = p.str();
     } else if (type == "exec_status") {
         std::ostringstream p;
@@ -409,10 +421,14 @@ ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
     if (intent.type == OrderType::Limit &&
         (!intent.limit_price || !std::isfinite(*intent.limit_price) || *intent.limit_price <= 0))
         return block("invalid limit price");
+    if (intent.type == OrderType::Stop &&
+        (!intent.stop_price || !std::isfinite(*intent.stop_price) || *intent.stop_price <= 0))
+        return block("invalid stop price");
     // Computed before any gate so a preview can always show the exposure it is refusing.
-    out.notional = intent.quantity *
-                   (intent.type == OrderType::Limit && intent.limit_price ? *intent.limit_price : price) *
-                   intent.multiplier;
+    const double ref_price = intent.type == OrderType::Limit && intent.limit_price ? *intent.limit_price
+                           : intent.type == OrderType::Stop && intent.stop_price  ? *intent.stop_price
+                                                                                  : price;
+    out.notional = intent.quantity * ref_price * intent.multiplier;
     out.baseline_loaded = external_.has_value();
     out.external_position = external_position(intent.ticker);
     out.external_notional = external_notional();
@@ -632,11 +648,30 @@ std::string ExecutionEngine::key_for_fill(const Fill &fill) const {
     return {};
 }
 
+void ExecutionEngine::mark_unexpected(const std::string &reason) {
+    reconciliation_required_ = true;
+    reconciliation_reason_ = reason;
+    fail_closed(reason);
+}
+
+void ExecutionEngine::acknowledge_reconciliation(const std::string &note, std::int64_t now_s) {
+    if (!reconciliation_required_)
+        return;
+    reconciliation_required_ = false;
+    reconciliation_reason_.clear();
+    journal_.append({0, std::to_string(now_s), "exec_unexpected_ack", clean(note)});
+}
+
 void ExecutionEngine::book_fill(ExecOrder &o, const Fill &fill, std::int64_t now_s) {
-    if (fill.quantity <= 0 || o.filled + fill.quantity > o.order.quantity + 1e-9) {
-        fail_closed("execution quantity exceeds order for " + o.client_key);
+    if (fill.quantity <= 0) {
+        fail_closed("non-positive execution quantity for " + o.client_key);
         return;
     }
+    // A local guard cannot undo a broker fill. When the broker reports more than the order
+    // allowed, the full execution is booked so the ledger matches the account, and the excess
+    // is flagged: automated orders stop and an operator has to reconcile.
+    const bool excess = o.filled + fill.quantity > o.order.quantity + 1e-9;
+    const double position_before = position(o.order.ticker);
     const double prior = o.filled;
     o.filled += fill.quantity;
     o.avg_price = (o.avg_price * prior + fill.price * fill.quantity) / o.filled;
@@ -656,6 +691,20 @@ void ExecutionEngine::book_fill(ExecOrder &o, const Fill &fill, std::int64_t now
                          "|" + std::to_string(fill.price) + "|" + (fill.side == Side::Buy ? "buy" : "sell")});
     const auto day = trading_day_key(now_s);
     daily_gross_[day] += apply_fill(o.order.ticker, fill.side, fill.quantity, fill.price, o.order.multiplier);
+    const double position_after = position(o.order.ticker);
+    if (excess)
+        mark_unexpected("broker execution " + fill.execution_id + " exceeds order " + o.client_key +
+                        " (" + std::to_string(o.filled) + " of " + std::to_string(o.order.quantity) + ")");
+    else if (o.order.reduce_only && std::abs(position_before) < 1e-9 && std::abs(position_after) > 1e-9)
+        mark_unexpected("reduce-only order " + o.client_key + " filled " + fill.execution_id +
+                        " with no position to reduce (" + std::to_string(position_before) + " to " +
+                        std::to_string(position_after) + ")");
+    else if (o.order.reduce_only && position_before * position_after < 0)
+        mark_unexpected("reduce-only order " + o.client_key + " reversed the position (" +
+                        std::to_string(position_before) + " to " + std::to_string(position_after) + ")");
+    else if (limits_.disallow_position_reversal && position_before * position_after < 0)
+        mark_unexpected("execution " + fill.execution_id + " reversed the position on " + o.client_key +
+                        " (" + std::to_string(position_before) + " to " + std::to_string(position_after) + ")");
     // A commission that arrived before this execution is attributed now, to the fill's day.
     if (auto pending = pending_commission_.find(fill.execution_id); pending != pending_commission_.end()) {
         daily_fees_[day] += pending->second;
@@ -732,7 +781,10 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
     // positions. A fill that happened while this process was down is otherwise invisible.
     const std::string prior_halt = halt_reason_;
     book_recovered_executions(snapshot, now_s);
-    if (halted_ && halt_reason_ != prior_halt)
+    // An overfill is booked and flagged: reconciliation continues so the position is verified,
+    // and the flag keeps automated orders stopped. Any other new halt (an execution nobody can
+    // attribute) still stops reconciliation here.
+    if (halted_ && halt_reason_ != prior_halt && !reconciliation_required_)
         throw std::runtime_error("recovered execution could not be booked: " + halt_reason_);
 
     // Every open order the broker reports must be one we journaled.
@@ -874,8 +926,10 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
             fail_closed("unexplained position in broker account (" + detail + ")");
         throw std::runtime_error("position reconciliation mismatch; do not trade until resolved");
     }
-    halted_ = false;
-    halt_reason_.clear();
+    if (!reconciliation_required_) {
+        halted_ = false;
+        halt_reason_.clear();
+    }
     if (external_)
         journal_.append({0, std::to_string(now_s), "exec_baseline",
                          "fingerprint=" + external_->account_fingerprint + "|holdings=" +
@@ -914,6 +968,9 @@ void ExecutionEngine::resume() {
     for (const auto &[key, o] : orders_)
         if (o.status == ExecStatus::Quarantined || o.status == ExecStatus::Submitting)
             throw std::runtime_error("cannot resume while " + key + " is unresolved");
+    if (reconciliation_required_)
+        throw std::runtime_error("unexpected broker execution must be acknowledged before resuming: " +
+                                 reconciliation_reason_);
     halted_ = false;
     halt_reason_.clear();
     journal_.append({0, std::to_string(clock_()), "exec_resume", "operator"});

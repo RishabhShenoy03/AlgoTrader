@@ -654,7 +654,7 @@ void IbkrBroker::submit(const algo::Order &o) {
     ::Order order;
     order.account = p.config.paper_account;
     order.action = o.side == Side::Buy ? "BUY" : "SELL";
-    order.orderType = o.type == OrderType::Market ? "MKT" : "LMT";
+    order.orderType = o.type == OrderType::Market ? "MKT" : o.type == OrderType::Stop ? "STP" : "LMT";
     order.totalQuantity = DecimalFunctions::doubleToDecimal(o.quantity);
     order.tif = "DAY";
     order.orderRef = o.client_key;
@@ -663,6 +663,11 @@ void IbkrBroker::submit(const algo::Order &o) {
         if (!o.limit_price || !std::isfinite(*o.limit_price) || *o.limit_price <= 0)
             throw std::invalid_argument("invalid limit");
         order.lmtPrice = *o.limit_price;
+    }
+    if (o.type == OrderType::Stop) {
+        if (!o.stop_price || !std::isfinite(*o.stop_price) || *o.stop_price <= 0)
+            throw std::invalid_argument("invalid stop price");
+        order.auxPrice = *o.stop_price;
     }
     const int id = p.next_order++;
     p.orders.emplace(id, o);
@@ -679,8 +684,9 @@ void IbkrBroker::cancel(OrderId id) {
 // attributed to the journaled order. Unknown keys are refused, never fabricated.
 void IbkrBroker::adopt(OrderId local_id, const std::string &client_key) {
     auto &p = *impl_;
-    if (p.config.read_only)
-        throw std::runtime_error("cannot adopt orders in a read-only session");
+    // Adopting is local bookkeeping: it pairs a broker-reported open order with the journaled
+    // key so a restart can reconcile it. It places, changes or cancels nothing, so it is allowed
+    // in a read-only session too. Submission remains refused by read_only in submit().
     for (auto &s : p.snapshot.open_orders) {
         if (s.order.client_key != client_key)
             continue;

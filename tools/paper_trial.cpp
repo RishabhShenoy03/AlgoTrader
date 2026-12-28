@@ -202,7 +202,9 @@ int main(int argc, char **argv) {
         std::cout << "quantity:       " << cfg.quantity << "  max position " << cfg.max_position_contracts << "\n";
         std::cout << "max notional:   " << cfg.max_order_notional << "  max daily loss " << cfg.max_daily_loss
                   << "  stale cutoff " << cfg.stale_cutoff_s << " s\n";
-        std::cout << "window:         " << cfg.window_start_utc << "-" << cfg.window_end_utc << " UTC\n";
+        std::cout << "window:         "
+                  << (cfg.use_exchange_time ? cfg.window_start_ct + "-" + cfg.window_end_ct + " CT (America/Chicago, DST-aware)"
+                                            : cfg.window_start_utc + "-" + cfg.window_end_utc + " UTC") << "\n";
         std::cout << "allowlist:      ";
         for (const auto &a : cfg.allowed_accounts)
             std::cout << mask_account(a) << " ";

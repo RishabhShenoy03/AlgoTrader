@@ -177,3 +177,23 @@ engine. Tests: `paper_runner_tests` (fake broker, 59 checks).
 
 Not implemented: a resting broker-side stop (OrderType has no stop), the live quote polling loop
 in a process, and arming.
+
+
+## 12. v2 runner: broker-held stop, overfills booked, wiring
+
+- `OrderType::Stop` with `stop_price`, journalled (backward-compatible field), sent to IBKR as
+  `STP` with `auxPrice`. The sample-size journal records `reduce_only`, so a reduce-only order
+  filling with no position or reversing one is flagged.
+- The runner places a resting broker stop (tag `exit-stop`), cancels it before a target or the
+  flatten and waits for it to be terminal; `CancelPending` counts as working, so nothing is
+  placed on top of an order the broker may still hold. Unprotected windows are listed in the
+  header of `include/PaperRunner.hpp` and in `docs/MNQ_PAPER_RISK.md`.
+- `ExecutionEngine` books every broker-reported execution in full. An overfill or a reversing
+  reduce-only fill sets `reconciliation_required`; `reconcile()` no longer clears that; only
+  `acknowledge_reconciliation()` + `resume()` does. `resume()` refuses while the flag is set.
+- `tools/mnq_runner.cpp` (built with the IBKR preset) is the read-only wiring tick: it connects
+  read-only, lets the engine replay and reconcile the journal against one snapshot (positions
+  and open orders adopted), recovers the runner's position and stop, and prints the state. No
+  submit/cancel path exists in it; the adapter refuses submission read-only.
+- Entry window is exchange time (America/Chicago) with the US DST rule; `utc_from_ct()` is used
+  for the close (16:00 CT) and the flatten (15:09 CT). Tests cover both offsets.
