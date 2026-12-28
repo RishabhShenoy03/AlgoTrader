@@ -1,0 +1,3 @@
+ticker,symbol,asset,currency,multiplier,lot_size,tick_size,initial_margin,expiry,strike,right,exchange,con_id
+1,MNQ,future,USD,2,1,0.25,2600,2027-03-19,0,,CME,840227399
+2,AAPL,stock,USD,1,1,0.01,0,,0,,SMART,265598

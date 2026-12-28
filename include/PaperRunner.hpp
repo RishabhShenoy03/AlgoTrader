@@ -56,7 +56,7 @@ struct RunnerRules {
 class Runner {
   public:
     enum class Phase { Flat, Entering, Open, Exiting, Halted };
-    enum class Pending { None, Target, Flatten };
+    enum class Pending { None, Target, Flatten, Protect };
 
     Runner(PaperTrader &trader, TrialConfig cfg, RunnerRules rules, std::string session,
            std::int64_t deadline_utc, std::int64_t close_utc, std::string audit_path)
@@ -155,7 +155,7 @@ class Runner {
 
         const double pos = trader_.position();
         if (phase_ == Phase::Entering)
-            return tick_entering(now_s, pos);
+            return tick_entering(now_s, q, pos);
         if (phase_ == Phase::Open)
             return tick_open(now_s, q, pos);
         if (phase_ == Phase::Exiting)
@@ -206,19 +206,45 @@ class Runner {
                (entry_side_ == Side::Buy ? 1 : -1) * rules_.stop_points * rules_.target_r;
     }
 
-    void tick_entering(std::int64_t now_s, double pos) {
+    void tick_entering(std::int64_t now_s, const std::optional<Quote> &q, double pos) {
         const auto *o = order(entry_key_);
         if (!o)
             return halt("entry order missing from the journal");
         const bool done = o->status == ExecStatus::Filled || o->status == ExecStatus::Rejected ||
                           o->status == ExecStatus::Cancelled;
+        if (std::abs(o->avg_price) > 0)
+            entry_price_ = o->avg_price; // a partial fill already tells us the entry price
+        // A fill that arrives while the entry is still working is protected at once: the stop
+        // is placed for the filled quantity, then resized when the rest fills. Waiting for the
+        // entry to be terminal would leave a partially filled position unprotected.
+        if (pending_ == Pending::Protect) {
+            if (stop_working())
+                return;
+            pending_ = Pending::None;
+            if (std::abs(pos) > kEps)
+                place_stop(now_s, q, pos);
+            if (halted_ || phase_ == Phase::Halted)
+                return;
+        }
         if (!done && now_s - entry_sent_ >= rules_.entry_timeout_s) {
             trader_.engine().cancel(entry_key_, now_s);
             emit("ENTRY_CANCEL_REQUESTED", now_s, entry_key_);
             return;
         }
-        if (!done)
+        if (!done) {
+            if (pending_ == Pending::None) {
+                const auto *so = order(stop_key_);
+                if (stop_working() && so && so->order.quantity < std::abs(pos) - 1e-9) {
+                    pending_ = Pending::Protect;
+                    trader_.engine().cancel(stop_key_, now_s);
+                    emit("STOP_CANCEL_FOR_RESIZE", now_s, stop_key_);
+                    return;
+                }
+                if (std::abs(pos) > kEps && !any_exit_working())
+                    place_stop(now_s, q, pos);
+            }
             return;
+        }
         if (o->status == ExecStatus::Rejected) {
             phase_ = Phase::Flat;
             note_ = "entry rejected";
@@ -234,8 +260,10 @@ class Runner {
         if (!sign_ok(pos))
             return halt("position sign does not match the entry");
         phase_ = Phase::Open;
-        stop_key_.clear();
-        note_ = "open, placing the broker stop";
+        note_ = stop_key_.empty() ? "open, placing the broker stop" : "open, resizing the broker stop";
+        // Act on the new phase in the same tick: a short stop must start being resized now, not
+        // one tick later.
+        tick_open(now_s, q, pos);
     }
 
     // Resolve a pending replacement once the stop is no longer working. Returns true when
@@ -252,6 +280,10 @@ class Runner {
         }
         if (what == Pending::Target) {
             send_exit("target", OrderType::Limit, target_price(), std::abs(pos), now_s, q);
+            return true;
+        }
+        if (what == Pending::Protect) {
+            place_stop(now_s, q, pos);
             return true;
         }
         send_exit(exit_retries_ > 0 ? "flatten-retry" : "flatten", OrderType::Market, 0, std::abs(pos),
@@ -272,6 +304,18 @@ class Runner {
 
         if (pending_ != Pending::None && !stop_working())
             return resolve_pending(now_s, q), void();
+
+        // More of the position than the resting stop covers (a second entry fill, or a recovered
+        // position): replace the stop with one sized to the whole position.
+        if (pending_ == Pending::None && stop_working()) {
+            const auto *so = order(stop_key_);
+            if (so && so->order.quantity < std::abs(pos) - 1e-9) {
+                pending_ = Pending::Protect;
+                trader_.engine().cancel(stop_key_, now_s);
+                emit("STOP_CANCEL_FOR_RESIZE", now_s, stop_key_);
+                return;
+            }
+        }
 
         const bool at_deadline = now_s >= deadline_ || now_s >= close_ - 60;
         if (at_deadline) {

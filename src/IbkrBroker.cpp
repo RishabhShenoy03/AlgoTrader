@@ -669,6 +669,10 @@ void IbkrBroker::submit(const algo::Order &o) {
             throw std::invalid_argument("invalid stop price");
         order.auxPrice = *o.stop_price;
     }
+    if (!o.oca_group.empty()) {
+        order.ocaGroup = o.oca_group;
+        order.ocaType = 1; // cancel-with-block: the sibling is cancelled when one fills
+    }
     const int id = p.next_order++;
     p.orders.emplace(id, o);
     p.order_ids.emplace(o.id, id);

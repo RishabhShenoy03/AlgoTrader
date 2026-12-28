@@ -3,6 +3,7 @@
 #include "PaperRunner.hpp"
 #include <cmath>
 #include <filesystem>
+#include <deque>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -43,7 +44,7 @@ struct FakeBroker : Broker {
     bool connected{true};
     BrokerCallbacks cb;
     int submits{0}, cancels{0};
-    std::vector<Order> submitted;
+    std::deque<Order> submitted; // deque: references stay valid as more orders are added
     std::function<void(const Order &)> on_submit;
     void connect() override { connected = true; }
     void disconnect() override { connected = false; }
@@ -456,6 +457,97 @@ void test_competing_exits_that_both_fill_are_flagged() {
     check(f.trader->engine().halted(), "and stops automated orders");
 }
 
+void test_partial_fill_is_protected_while_the_entry_works() {
+    Fixture f(2, true, 4);
+    check(f.runner->on_signal(long_signal(), live(28381.0, 28381.25), kNow), "entry sent");
+    const Order &entry = f.broker.submitted.back();
+    f.broker.ack(entry);
+    f.broker.fill(entry, "p1", 1, 28381.25); // one contract fills, one still working
+    f.runner->tick(kNow + 5, std::nullopt);
+    check(f.broker.submits == 2, "a stop is placed for the filled contract at once");
+    const Order &stop1 = f.broker.submitted.back();
+    check(stop1.type == OrderType::Stop && std::abs(stop1.quantity - 1) < 1e-9 &&
+              stop1.client_key.ends_with(":exit-stop"),
+          "stop covers exactly the filled quantity while the entry is still working");
+    f.broker.ack(stop1);
+    // The rest of the entry fills: the stop must grow to the whole position.
+    f.broker.fill(entry, "p2", 1, 28381.25);
+    f.runner->tick(kNow + 6, std::nullopt);
+    if (f.runner->phase() != Runner::Phase::Open)
+        std::cerr << "phase=" << static_cast<int>(f.runner->phase()) << " note=" << f.runner->note() << "\n";
+    check(f.runner->phase() == Runner::Phase::Open, "entry terminal, position open");
+    check(f.broker.cancels == 1, "the one-lot stop is cancelled to be resized");
+    check(f.runner->stop_key() == stop1.client_key, "still the same stop until the cancel lands");
+    f.broker.status(stop1, OrderStatus::Cancelled, 0);
+    f.runner->tick(kNow + 7, std::nullopt);
+    check(f.broker.submits == 3, "a replacement stop is sent");
+    const Order &stop2 = f.broker.submitted.back();
+    check(stop2.type == OrderType::Stop && std::abs(stop2.quantity - 2) < 1e-9, "stop now covers both contracts");
+    check(stop2.client_key != stop1.client_key, "a new key, never a reused one");
+}
+
+void test_runner_halts_when_the_external_holding_changes() {
+    TempDir d;
+    FakeBroker broker;
+    TrialConfig cfg = configured(d);
+    ExecLimits limits = exec_limits();
+    ExternalBaseline b;
+    b.account_mask = "DU*****02";
+    b.account_fingerprint = account_fingerprint("DUR336102");
+    b.created_s = b.updated_s = kNow;
+    b.note = "test";
+    ExternalHolding h;
+    h.ticker = 2;
+    h.con_id = 265598;
+    h.symbol = "AAPL";
+    h.sec_type = "STK";
+    h.exchange = "NASDAQ";
+    h.currency = "USD";
+    h.multiplier = 1;
+    h.quantity = 1;
+    h.mark_price = 344.47;
+    h.mark_s = kNow;
+    h.mark_source = "live";
+    h.verified_s = kNow;
+    b.holdings = {h};
+
+    auto journal = std::make_unique<EventJournal>(d.journal());
+    PaperTrader t(broker, *journal, limits, cfg, "DUR336102", d.audit());
+    t.engine().set_external_baseline(b); // must be set before open()
+    t.open();
+    t.set_managed_account_verified(true);
+    auto with_aapl = [](double qty) {
+        BrokerSnapshot s = snap("DUR336102");
+        s.positions[2] = qty;
+        PositionMeta m;
+        m.con_id = 265598;
+        m.symbol = "AAPL";
+        m.sec_type = "STK";
+        m.exchange = "NASDAQ";
+        m.currency = "USD";
+        m.multiplier = 1;
+        s.position_meta[2] = m;
+        return s;
+    };
+    t.engine().reconcile(with_aapl(1), kNow + 1);
+    check(!t.engine().halted(), "an approved +1 AAPL reconciles");
+    Runner r(t, cfg, RunnerRules{}, "2026-12-28", kNow + 7200, kNow + 8000, d.audit());
+    r.tick(kNow + 2, std::nullopt);
+    check(!r.halted(), "the runner keeps running on the approved baseline");
+
+    bool threw = false;
+    try {
+        t.engine().reconcile(with_aapl(2), kNow + 3); // the holding changed unannounced
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    check(threw, "a changed external holding refuses reconciliation");
+    check(t.engine().halted(), "and halts the engine");
+    r.tick(kNow + 4, std::nullopt);
+    check(r.halted(), "the runner halts on the unexplained change");
+    check(kill_switch_active(d.kill()), "with the kill switch engaged");
+}
+
 void test_disconnect_halts() {
     Fixture f;
     f.open(28381.0);
@@ -540,6 +632,8 @@ int main() {
     test_overfill_halts_and_arms_the_kill_switch();
     test_late_fill_after_cancel_request();
     test_competing_exits_that_both_fill_are_flagged();
+    test_partial_fill_is_protected_while_the_entry_works();
+    test_runner_halts_when_the_external_holding_changes();
     test_disconnect_halts();
     test_unverifiable_position_halts();
     test_restart_recovers_the_open_position();

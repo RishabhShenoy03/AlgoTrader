@@ -38,6 +38,10 @@ struct Order {
     // Submitted only to reduce an open position. A fill on such an order that opens or
     // reverses a position is a broker-side surprise and is flagged, never accepted quietly.
     bool reduce_only{false};
+    // Optional IBKR OCA group. Two orders in one group cancel each other when either fills
+    // (ocaType 1). Empty means none. Not journalled: it only matters at submission and the
+    // broker reports the surviving order back by its durable client_key.
+    std::string oca_group;
 };
 
 struct OrderUpdate {

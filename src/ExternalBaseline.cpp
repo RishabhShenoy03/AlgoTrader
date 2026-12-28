@@ -129,6 +129,10 @@ ExternalHolding ExternalHolding::parse(const std::string &line) {
         throw std::invalid_argument("holding quantity must be non-zero; omit the record instead");
     if (h.verified_s <= 0)
         throw std::invalid_argument("holding needs a verification timestamp");
+    // "quote", "close" and "operator" are the canonical labels; "delayed"/"live" are what the
+    // baseline preview writes from a top-of-book quote and mean the same as "quote".
+    if (h.mark_source == "delayed" || h.mark_source == "live")
+        h.mark_source = "quote";
     if (h.mark_source != "quote" && h.mark_source != "close" && h.mark_source != "operator")
         throw std::invalid_argument("holding needs a known mark source (quote, close, operator)");
     return h;

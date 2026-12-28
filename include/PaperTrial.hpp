@@ -162,6 +162,7 @@ struct Signal {
     OrderType type{OrderType::Market};
     std::optional<double> limit_price;
     std::optional<double> stop_price;
+    std::string oca_group;
     // One entry order per arm, session and side, ever. Repeats, restarts and duplicate events
     // all map onto the same key, which the execution journal refuses to reuse.
     std::string client_key() const {
@@ -452,6 +453,7 @@ class PaperTrader {
             o.limit_price = sig.limit_price;
         if (sig.stop_price)
             o.stop_price = sig.stop_price;
+        o.oca_group = sig.oca_group;
         o.quantity = qty;
         o.created_at = "";
         o.multiplier = cfg_.multiplier;

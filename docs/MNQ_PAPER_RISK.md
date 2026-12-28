@@ -56,3 +56,38 @@ is why the position is one contract and the stop rests at the broker.
 - The target and the flatten need this process alive; only the resting stop does not.
 - The broker-held stop rests with the broker for the session; if the gateway drops, it stays
   working at the broker, but the runner cannot report or flatten until it reconnects.
+
+
+## The $300 trigger against a one-breakout-per-day strategy
+
+The arm takes at most one breakout a day and holds at most one contract. So the daily measure can
+only move on that single trade, and the trigger can only ever bite on how that trade is handled.
+It is **not** a cap on the trade: the stop is.
+
+Assumptions for the examples: $2/point, 1 contract, commission assumed 5.00 USD round turn
+(place-holder - check the actual commission schedule; it is not verified here).
+
+- Clean stop: -50 pts = -100, fees 5 -> **-105**. Trigger not reached.
+- Stop with 2 ticks of slippage: -50.5 pts = -101, fees -> **-106**.
+- Gap 50 pts through the stop (filled at the next price): -100 pts = -200, fees -> **-205**.
+- Gap 150 pts through the stop: -200 pts = -400, fees -> **-405**. The trigger would fire, but
+  the position is already closed and there is no second entry to stop; the loss is what it is.
+- Stop rejected or gateway down while a position is open: unrealised at the mark crosses -120;
+  the flatten is allowed (reduce-only) and fills at -160 pts -> -320, fees -> **-325**. The
+  trigger fires during the flatten and blocks new entries; the exit is not blocked.
+- Restart with a recovered position and no working stop: unrealised loss is included at the
+  order's mark, so the first order that would add risk is refused at -300 instead of opening a
+  second exposure.
+- Unrealised loss while open: with the stop resting at IBKR, unrealised cannot normally pass
+  roughly -100; it can only run further if the stop is missing, rejected or gapped through. That
+  is exactly the case the unrealised component exists for.
+
+Consequences worth deciding on:
+
+1. With one trade a day, a *daily* trigger of 300 (= 3 stops) will almost never fire on ordinary
+   trading. Its real job is operational: a failed stop, a disconnect, a recovered position.
+2. A daily limit resets at the trading-day key, so a -400 day does not stop tomorrow. If the
+   intent is to stop after a bad patch, a multi-day (weekly) loss limit is the control that
+   would do it; none is implemented.
+3. A tighter 150 (1.5 stops) would trip on one gapped stop, at the cost of halting a day that
+   might have been a single bad print. Keep 300 if the trigger is meant only as a backstop.

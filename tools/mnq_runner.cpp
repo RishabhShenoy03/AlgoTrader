@@ -58,12 +58,14 @@ int main(int argc, char **argv) {
     const std::string session = arg(argc, argv, "--session", "");
     const std::string audit = arg(argc, argv, "--audit", "");
     const int wait_s = std::stoi(arg(argc, argv, "--wait", "20"));
+    const std::string baseline_path = arg(argc, argv, "--baseline", "");
     const std::string close_ct = arg(argc, argv, "--close-ct", "16:00");
     const std::string flatten_ct = arg(argc, argv, "--flatten-ct", "15:09");
     if (config_path.empty() || journal_path.empty() || account.empty() || session.empty()) {
         std::cerr << "usage: mnq_runner --config FILE --journal FILE --account DU... --session YYYY-MM-DD\n"
                      "                  --instruments a.csv[,b.csv] [--port N] [--client-id N] [--host H]\n"
-                     "                  [--audit FILE] [--deadline EPOCH] [--close EPOCH] [--wait S]\n"
+                     "                  [--audit FILE] [--baseline FILE] [--deadline EPOCH] [--close EPOCH]\n"
+                     "                  [--wait S]\n"
                      "read-only: reconciles the journal against one snapshot and reports the runner state.\n";
         return 2;
     }
@@ -107,6 +109,19 @@ int main(int argc, char **argv) {
 
     EventJournal journal(journal_path);
     PaperTrader trader(broker, journal, limits, cfg, account, audit.empty() ? journal_path + ".audit.jsonl" : audit);
+    if (!baseline_path.empty()) {
+        // Operator-approved baseline only: load_baseline() verifies checksum, account, age and
+        // metadata, and refuses anything else. This tool never approves or edits a baseline.
+        try {
+            trader.engine().set_external_baseline(
+                load_baseline(baseline_path, account, now, limits.max_external_baseline_age_s));
+            std::cout << "baseline: loaded " << baseline_path << "\n";
+        } catch (const std::exception &e) {
+            std::cout << "baseline: REFUSED " << baseline_path << " (" << e.what() << ")\n"
+                      << "an unapproved or stale proposal is not usable; approve it with paper_baseline first\n";
+            return 3;
+        }
+    }
 
     std::cout << "=== mnq_runner (read-only wiring tick) ===\n";
     std::cout << "account " << masked(account) << "  port " << port << "  client_id " << client_id << "\n";
