@@ -207,6 +207,33 @@ inline std::int64_t roll_effective_ts(
 }
 
 // Only a session recorded incomplete, whose bars have since all arrived, is rewritten.
+// How many of the session's expected bar timestamps are present, exactly once, on the grid
+// open + k*interval for k in [0, (close-open)/interval). A row count is not enough: one gap
+// plus one duplicate, or one gap plus one off-grid bar, leaves the count right and the session
+// wrong. Duplicates collapse; a timestamp that is not on the grid is never counted.
+inline std::int64_t covered_bars(const std::vector<ObservedBar> &in, std::int64_t open,
+                                 std::int64_t close, std::int64_t interval) {
+    if (interval <= 0 || close <= open)
+        return 0;
+    std::vector<std::int64_t> ts;
+    ts.reserve(in.size());
+    for (const auto &b : in)
+        ts.push_back(b.market_ts);
+    std::sort(ts.begin(), ts.end());
+    ts.erase(std::unique(ts.begin(), ts.end()), ts.end());
+    std::int64_t covered = 0;
+    std::size_t i = 0;
+    for (std::int64_t t = open; t < close; t += interval) {
+        while (i < ts.size() && ts[i] < t)
+            ++i;
+        if (i < ts.size() && ts[i] == t) {
+            ++covered;
+            ++i;
+        }
+    }
+    return covered;
+}
+
 inline bool needs_repair(bool recorded_complete, bool now_complete) {
     return !recorded_complete && now_complete;
 }

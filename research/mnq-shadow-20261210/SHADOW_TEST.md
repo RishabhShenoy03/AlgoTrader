@@ -224,3 +224,31 @@ a roll decided 15 minutes into a session takes effect at the next session open a
 decision instant. Integration: a re-run of the repair reports `processed=0 already=10`, the
 ledger holds ten rows for ten sessions, and a synthetic two-session fixture rolls pending at
 23:00Z and applies only once that open has passed.
+
+### 9b. Follow-up, same day: exact grid and the analysis window
+
+**Completeness was a row count.** `tidy()` collapses duplicate minutes, so a session with one
+gap plus one duplicate — or one gap plus one off-grid bar — had the right count and was called
+complete. `shadow::covered_bars` now walks the calendar grid `open + k*interval` for
+`k < (close-open)/interval` and counts how many of those exact timestamps are present, once.
+A duplicate minute counts once; a bar that is not on the grid is recorded as `bars_off_grid`
+and never stands in for a missing minute; a bar at `close` belongs to the next session. The
+same function decides `data_complete`, the `bars_received` figure, and which contract covers a
+session. Verified over the ten stored sessions: 1,380/1,380 (2026-12-24 1,155/1,155), zero
+missing, zero duplicates, zero off-grid.
+
+**Nothing ran after close+40, so the grace period could not expire.** The tick window ended at
+`close + 40 min` while the grace deadline was `close + 60 min`: a session short of bars at
+close+40 was never finalized as incomplete, and a later poll could not reach the repair. The
+runner now has two windows — `collect` open−5 → close+40 (unchanged, still the only polling)
+and `analysis` close+40 → close+grace+15, which runs no polling but does run the roll check and
+the analysis. A session still short at the grace deadline is finalized as INCOMPLETE with
+`"skip": "bars missing after the grace period; excluded until repaired"`, keeps its
+`bars_received`/`bars_missing` (e.g. 1,150/1,155, 5 missing), stays out of performance, and is
+rewritten with `repaired_utc` and `original_data_complete: false` when a later poll delivers
+the bars. Demonstrated end to end on 2026-12-24: a tick at close+65 min recorded 1,150/1,155
+incomplete; the same session with the last five minutes present was repaired, ledger still one
+row, net −270.74.
+
+`--grace-minutes` is now passed explicitly by the runner from the same `GRACE_MIN` the window
+uses, so the two cannot drift.

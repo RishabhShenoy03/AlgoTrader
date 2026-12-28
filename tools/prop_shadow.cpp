@@ -304,6 +304,13 @@ int main(int argc, char **argv) {
                 return v;
             };
 
+            // Completeness is the exact expected minute grid, not a row count: every timestamp
+            // open + k*interval must be present, once. Duplicates collapse, off-grid bars are
+            // counted separately and never stand in for a missing minute.
+            auto coverage = [&](const std::vector<shadow::ObservedBar> &v) {
+                return shadow::covered_bars(v, s.open_ts, s.close_ts, interval);
+            };
+
             // A session's own feed (origin 0) decides it when one contract there holds every
             // expected bar. An auxiliary feed is used only to complete a session the primary
             // feed cannot, and two full sessions of different contracts are ambiguous.
@@ -317,7 +324,7 @@ int main(int argc, char **argv) {
                     for (const auto &b : v)
                         if (origin < 0 || b.origin == origin)
                             only.push_back(b);
-                    if (static_cast<std::int64_t>(tidy(only).size()) == expected && !only.empty())
+                    if (!only.empty() && coverage(only) == expected)
                         full.push_back(name);
                 }
                 return full;
@@ -343,6 +350,26 @@ int main(int argc, char **argv) {
                     ambiguous = true;
                 }
             }
+            // No contract covers the grid. Report the best-covered one so the record shows what
+            // actually arrived, but trade nothing: an incomplete session stays out of the
+            // performance accounting until a later poll repairs it.
+            bool short_session = false;
+            if (contract_used.empty()) {
+                std::string best;
+                std::int64_t best_n = -1;
+                for (auto &[name, v] : by_contract) {
+                    const auto n = coverage(v);
+                    if (n > best_n) {
+                        best_n = n;
+                        best = name;
+                    }
+                }
+                if (!best.empty()) {
+                    contract_used = best;
+                    take(best, -1);
+                }
+                short_session = true;
+            }
             // Mixed means the session's own feed carried more than one contract. An auxiliary
             // feed holding the next contract is not mixing - it is the roll rule's volume data.
             int primary_contracts = 0;
@@ -355,7 +382,9 @@ int main(int argc, char **argv) {
             const bool mixed = primary_contracts > 1;
             const bool unusable = contract_used.empty();
 
-            const std::int64_t received = static_cast<std::int64_t>(own.size());
+            const std::int64_t received = coverage(own);
+            const std::int64_t off_grid =
+                static_cast<std::int64_t>(tidy(own).size()) - received;
             const auto fd = shadow::finalize_decision(expected, received, as_of, s.close_ts, grace_s);
             const bool recorded = done(r.trade_date);
             const bool recorded_complete =
@@ -373,7 +402,8 @@ int main(int argc, char **argv) {
                 ++repaired;
 
             const std::string meta =
-                std::string("  \"contract\": \"") + contract_used + "\",\n" +
+                std::string("  \"bars_off_grid\": ") + std::to_string(off_grid) + ",\n" +
+                "  \"contract\": \"" + contract_used + "\",\n" +
                 "  \"mixed_session\": " + (mixed ? "true" : "false") + ",\n" +
                 "  \"reconstructed_single_contract\": " + (reconstructed ? "true" : "false") +
                 ",\n" + "  \"finalize_reason\": \"" + fd.why + "\"" +
@@ -432,7 +462,7 @@ int main(int argc, char **argv) {
                       << (b.observed_utc - b.market_ts) << ',' << b.contract << ",delayed_historical\n";
             }
 
-            if (!rp.signal) {
+            if (!rp.signal || short_session) {
                 if (replay) {
                     sim.finish(dl);
                     continue;
@@ -449,7 +479,9 @@ int main(int argc, char **argv) {
                                      : 0.0;
                     std::ofstream f(sdir / "outcome.json");
                     f << "{\n  \"session\": \"" << r.trade_date << "\",\n  \"arm\": \"" << arm
-                      << "\",\n  \"hypothetical\": true,\n  \"traded\": false,\n  \"skip\": \"" << rp.why
+                      << "\",\n  \"hypothetical\": true,\n  \"traded\": false,\n  \"skip\": \""
+                      << (short_session ? "bars missing after the grace period; excluded until repaired"
+                                        : rp.why)
                       << "\",\n  \"retrospective_traded\": " << (retro_traded ? "true" : "false")
                       << ",\n  \"retrospective_net\": " << q(retro_net)
                       << ",\n  \"bars_expected\": " << expected << ",\n  \"bars_received\": " << received
@@ -461,7 +493,8 @@ int main(int argc, char **argv) {
                       << meta << "\n}\n";
                 }
                 ledger_rows[r.trade_date] =
-                    r.trade_date + "," + arm + ",no_trade,,,unknown," + rp.why;
+                    r.trade_date + "," + arm + ",no_trade,,,unknown," +
+                    (short_session ? "bars missing after the grace period" : rp.why);
                 sim.finish(dl);
                 continue;
             }

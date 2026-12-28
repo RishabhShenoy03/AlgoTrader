@@ -200,6 +200,41 @@ void test_repeated_processing_has_no_second_write() {
     check(!needs_repair(true, false), "a complete record is not downgraded by a later short read");
 }
 
+void test_coverage_is_the_minute_grid_not_a_count() {
+    const std::int64_t open = kOpen, close = kOpen + 10 * 60, iv = 60;
+    auto bar = [&](std::int64_t ts, std::int64_t seen) {
+        ObservedBar b;
+        b.market_ts = ts;
+        b.observed_utc = seen;
+        b.contract = "MNQ-2026-12";
+        return b;
+    };
+    std::vector<ObservedBar> full;
+    for (int k = 0; k < 10; ++k)
+        full.push_back(bar(open + k * 60, open + k * 60 + 600));
+    check(covered_bars(full, open, close, iv) == 10, "a complete session covers the grid");
+
+    auto dup = full;
+    dup.push_back(bar(open + 3 * 60, open + 900));   // same minute, observed later
+    check(covered_bars(dup, open, close, iv) == 10, "a duplicate minute is counted once");
+
+    auto gap_and_dup = full;
+    gap_and_dup.erase(gap_and_dup.begin() + 4);       // drop minute 4
+    gap_and_dup.push_back(bar(open + 3 * 60, open + 999)); // duplicate minute 3
+    check(gap_and_dup.size() == 10, "ten rows, as a row count would see it");
+    check(covered_bars(gap_and_dup, open, close, iv) == 9, "but minute 4 is missing");
+
+    auto gap_and_offgrid = full;
+    gap_and_offgrid.erase(gap_and_offgrid.begin() + 4);
+    gap_and_offgrid.push_back(bar(open + 4 * 60 + 30, open + 999)); // half a minute late
+    check(gap_and_offgrid.size() == 10, "ten rows again");
+    check(covered_bars(gap_and_offgrid, open, close, iv) == 9, "an off-grid bar is not a bar");
+
+    auto outside = full;
+    outside.push_back(bar(close, close + 600));
+    check(covered_bars(outside, open, close, iv) == 10, "a bar at the close is next session's");
+}
+
 void test_roll_decided_during_a_session() {
     // Session 1 opens 23:00 and closes next day 22:00; session 2 opens the next 23:00.
     const std::int64_t o1 = kOpen, c1 = kOpen + 23 * 3600;
@@ -231,6 +266,7 @@ int main() {
     test_missing_data_later_arrives();
     test_repeated_processing_has_no_second_write();
     test_roll_decided_during_a_session();
+    test_coverage_is_the_minute_grid_not_a_count();
     if (failures) {
         std::cerr << failures << " shadow check(s) failed (" << checks << " run)\n";
         return 1;
