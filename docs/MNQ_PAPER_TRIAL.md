@@ -163,3 +163,17 @@ wherever the market is, not at the level. Two separable tests:
 
 In both, exits should be placed as resting stop/target brackets at entry so they do not depend on
 a delayed feed, with the flatten done by a timed market-on-close-style exit.
+
+## 11. Runner (receipt-time v1, disarmed)
+
+`include/PaperRunner.hpp` implements the frozen rules in `docs/MNQ_RECEIPT_TIME_V1.md`: entry by
+limit at the live touch when the signal is received (skipped without a live quote, a fresh quote,
+a sane spread, or if the level has moved more than the cap), stop/target exits on live quotes,
+a timed flatten at the deadline, one exit at a time, exits sized from the position and never
+larger, and a halt plus kill switch on any position it cannot verify or any fill larger than its
+order. `ExecutionEngine` now lets reducing orders through a halt and past the entry-level price
+freshness rule, because a halt must not trap a position; overfills are still refused and halt the
+engine. Tests: `paper_runner_tests` (fake broker, 59 checks).
+
+Not implemented: a resting broker-side stop (OrderType has no stop), the live quote polling loop
+in a process, and arming.

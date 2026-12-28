@@ -146,9 +146,17 @@ struct Signal {
     double level{};                   // the level the backtest would have used
     double price_then{};              // the trigger bar's close, as received
     std::string note;
-    // One order per arm and session, ever. Repeats, restarts and duplicate events all map
-    // onto the same key, which the execution journal refuses to reuse.
-    std::string client_key() const { return "mnq:" + arm + ":" + session + ":" + (side == Side::Buy ? "long" : "short"); }
+    // Exits carry a tag so they get their own durable key ("...:exit-stop"), never colliding
+    // with the entry's key for the same session and side.
+    std::string tag;
+    OrderType type{OrderType::Market};
+    std::optional<double> limit_price;
+    // One entry order per arm, session and side, ever. Repeats, restarts and duplicate events
+    // all map onto the same key, which the execution journal refuses to reuse.
+    std::string client_key() const {
+        return "mnq:" + arm + ":" + session + ":" + (side == Side::Buy ? "long" : "short") +
+               (tag.empty() ? "" : ":" + tag);
+    }
 };
 
 // A signal exists only once the trigger bar has been RECEIVED. Bars the backtest would have had
@@ -276,6 +284,9 @@ class PaperTrader {
     const TrialConfig &config() const { return cfg_; }
     bool armed() const { return cfg_.armed; }
     std::int64_t submit_calls() const { return submit_calls_; }
+    bool broker_ready() const { return broker_.ready(); }
+    double position() const { return engine_.position(1); }
+    bool kill_switch_on() const { return kill_switch_active(cfg_.kill_file); }
 
     // Full decision and risk path, audit record written, no broker call. Returns the same
     // ExecCheck the armed path would use, so the preview cannot disagree with submission.
@@ -283,7 +294,7 @@ class PaperTrader {
         const EnvEvidence ev{account_, broker_.ready(), env_managed_ok_};
         const Verdict env = check_environment(cfg_, ev);
         const Verdict lim = limits_configured(cfg_);
-        Order intent = order_for(sig, mark);
+        Order intent = order_for(sig, mark, cfg_.quantity);
         ExecCheck chk = engine_.check(intent, mark, now_s);
         why.clear();
         if (!cfg_.armed)
@@ -304,6 +315,32 @@ class PaperTrader {
 
     // Armed submission. Refuses on any failed gate; never retries; one order per client_key.
     ExecResult submit(const Signal &sig, const PriceMark &mark, std::int64_t now_s, std::string &why) {
+        return submit_qty(sig, cfg_.quantity, mark, now_s, why, false);
+    }
+
+    // Position-reducing submissions (exits, flatten) are exempt from the entry window and the
+    // kill switch: a switch that trapped a position would be the opposite of a safety control.
+    // They are NOT exempt from the arming flag, the environment check, the configured limits or
+    // price freshness, and the quantity may never exceed the open position.
+    ExecResult submit_reduce(const Signal &sig, double qty, const PriceMark &mark, std::int64_t now_s,
+                             std::string &why) {
+        const double pos = engine_.position(1);
+        const bool same_side = (sig.side == Side::Sell && pos > 0) || (sig.side == Side::Buy && pos < 0);
+        if (std::abs(pos) < 1e-9 || !same_side) {
+            why = "no position to reduce";
+            audit("EXIT_REFUSED", sig, mark, now_s, false, why);
+            return ExecResult::Blocked;
+        }
+        if (qty > std::abs(pos) + 1e-9) {
+            why = "reduce quantity exceeds the open position";
+            audit("EXIT_REFUSED", sig, mark, now_s, false, why);
+            return ExecResult::Blocked;
+        }
+        return submit_qty(sig, qty, mark, now_s, why, true);
+    }
+
+    ExecResult submit_qty(const Signal &sig, double qty, const PriceMark &mark, std::int64_t now_s,
+                          std::string &why, bool reduce_only) {
         why.clear();
         const EnvEvidence ev{account_, broker_.ready(), env_managed_ok_};
         const Verdict env = check_environment(cfg_, ev);
@@ -311,9 +348,9 @@ class PaperTrader {
         if (!cfg_.armed) { why = "disarmed"; return refuse(sig, mark, now_s, why); }
         if (!env.allowed) { why = env.reason; return refuse(sig, mark, now_s, why); }
         if (!lim.allowed) { why = lim.reason; return refuse(sig, mark, now_s, why); }
-        if (kill_switch_active(cfg_.kill_file)) { why = "kill switch engaged"; return refuse(sig, mark, now_s, why); }
-        if (!in_window(cfg_, now_s)) { why = "outside the trading window"; return refuse(sig, mark, now_s, why); }
-        Order intent = order_for(sig, mark);
+        if (!reduce_only && kill_switch_active(cfg_.kill_file)) { why = "kill switch engaged"; return refuse(sig, mark, now_s, why); }
+        if (!reduce_only && !in_window(cfg_, now_s)) { why = "outside the trading window"; return refuse(sig, mark, now_s, why); }
+        Order intent = order_for(sig, mark, qty);
         ++submit_calls_;
         const ExecResult r = engine_.submit(intent, mark, now_s);
         audit(r == ExecResult::Submitted ? "SUBMIT" : (r == ExecResult::Duplicate ? "DUPLICATE" : "BLOCKED"),
@@ -327,13 +364,15 @@ class PaperTrader {
     void set_managed_account_verified(bool ok) { env_managed_ok_ = ok; }
 
   private:
-    Order order_for(const Signal &sig, const PriceMark &mark) const {
+    Order order_for(const Signal &sig, const PriceMark &mark, double qty) const {
         Order o;
         o.client_key = sig.client_key();
         o.ticker = 1;
         o.side = sig.side;
-        o.type = OrderType::Market;
-        o.quantity = cfg_.quantity;
+        o.type = sig.type;
+        if (sig.limit_price)
+            o.limit_price = sig.limit_price;
+        o.quantity = qty;
         o.created_at = "";
         o.multiplier = cfg_.multiplier;
         (void)mark;

@@ -58,6 +58,12 @@ struct ExecLimits {
     // this engine does not have, so it must be checked elsewhere.
     bool require_cash_coverage{false};
     double min_cash_buffer{0};
+    // A halt (including the kill switch file) stops new risk, never an order that reduces the
+    // open position: a halt that trapped a position would be the opposite of a safety control.
+    bool allow_reducing_when_halted{true};
+    // A reducing order does not need a current quote to be useful; blocking it on staleness
+    // would keep a losing position open precisely when the feed is bad.
+    bool allow_non_live_price_for_reducing{true};
     // Count an open position's paper loss at the order's mark towards the daily loss limit.
     // Realised-only is the older behaviour: a position that is down but not closed would pass.
     bool include_unrealized_in_daily_loss{false};
@@ -217,6 +223,8 @@ class ExecutionEngine {
     double unrealized_at(std::uint64_t ticker, double price) const;
     const std::string &trading_day() const noexcept { return current_day_; }
     double position(std::uint64_t ticker) const;
+    // Weighted-average entry price of the open position, 0 when flat.
+    double average_price(std::uint64_t ticker) const;
 
   private:
     struct BookPos {

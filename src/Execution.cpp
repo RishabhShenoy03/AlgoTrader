@@ -428,9 +428,14 @@ ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
     out.unrealized_at_mark = unrealized_at(intent.ticker, price);
     out.daily_loss_measure = out.realized_today +
                              (limits_.include_unrealized_in_daily_loss ? out.unrealized_at_mark : 0.0);
-    if (halted_)
+    const double pos_now = position(intent.ticker);
+    const bool reducing = std::abs(pos_now) > 1e-9 &&
+                          ((intent.side == Side::Sell && pos_now > 0) || (intent.side == Side::Buy && pos_now < 0)) &&
+                          intent.quantity <= std::abs(pos_now) + 1e-9;
+    if (halted_ && !(limits_.allow_reducing_when_halted && reducing))
         return block("halted: " + halt_reason_);
-    if (auto problem = price_problem(mark, now_s, limits_.price_policy, true /*for_order*/);
+    if (auto problem = price_problem(mark, now_s, limits_.price_policy,
+                                     !(limits_.allow_non_live_price_for_reducing && reducing));
         !problem.empty())
         return block(problem);
     if (!std::isfinite(out.notional) || out.notional > limits_.max_order_notional)
@@ -471,10 +476,6 @@ ExecCheck ExecutionEngine::check(const Order &intent, const PriceMark &mark,
     // closes a position: a limit that trapped a losing position would be the opposite of risk
     // control. Reducing means the opposite side, no larger than the position open.
     {
-        const double pos = position(intent.ticker);
-        const bool reducing = std::abs(pos) > 1e-9 && ((intent.side == Side::Sell && pos > 0) ||
-                                                       (intent.side == Side::Buy && pos < 0)) &&
-                              intent.quantity <= std::abs(pos) + 1e-9;
         if (!reducing && limits_.max_daily_realized_loss > 0 &&
             out.daily_loss_measure <= -limits_.max_daily_realized_loss)
             return block(limits_.include_unrealized_in_daily_loss ? "daily loss limit (realised + open)"
@@ -1078,6 +1079,11 @@ void ExecutionEngine::roll_day(std::int64_t now_s) {
     // was in force, so a later replay cannot silently reinterpret old records.
     journal_.append({0, std::to_string(now_s), "exec_day",
                          day + "|" + std::to_string(realized_today(now_s))});
+}
+
+double ExecutionEngine::average_price(std::uint64_t ticker) const {
+    const auto it = book_.find(ticker);
+    return it == book_.end() ? 0.0 : it->second.average;
 }
 
 double ExecutionEngine::unrealized_at(std::uint64_t ticker, double price) const {
