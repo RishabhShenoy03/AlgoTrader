@@ -320,7 +320,8 @@ which shifted every column a CSV reader reads by name. Nine rows were affected: 
 ### 9e. 2026-12-29: the 15:45Z gateway restart
 
 Every day the Gateway is restarted at **23:45 local (Asia/Singapore, fixed UTC+8) = 15:45Z**:
-IBC `AutoRestartTime=23:45`; the settings directory is written at 23:45:01, the new Java process
+IBC `AutoRestartTime=23:45` with `~/Jts/jts.ini` `TimeZone=Asia/Singapore` (the host is also
+Asia/Singapore, no DST); the settings directory is written at 23:45:01, the new Java process
 starts at 23:46:02–04 and authentication finishes by 23:46:09 (`~/Jts/launcher*.log`; every
 launcher log since 2026-12-22 begins with `IB GATEWAY RESTART` at 23:46:03). The collector shows
 the same signature every weekday: the 15:40 poll succeeds, the 15:45 poll fails with "cannot
