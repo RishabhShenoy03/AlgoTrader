@@ -212,3 +212,22 @@ in a process, and arming.
 - Fixed a latent bug in the runner: order() returned a pointer into a temporary optional from
   ExecutionEngine::find(), so the object it pointed at was already gone (diagnosed while adding
   the OCA path; it had made the target branch read garbage). It now returns the optional by value.
+
+
+## 14. Reconnect recovery vs the daily Gateway restart
+
+At 15:45Z (23:45 Asia/Singapore) the Gateway restarts (IBC AutoRestartTime); the collector
+loses one poll and catches up at 15:50Z. `Runner::recover_on_reconnect(snapshot, now,
+quote)` is the recovery entry point: fresh complete snapshot, engine reconcile (executions,
+positions, open orders), order-detail and protective-stop checks, then resume; anything it
+cannot establish leaves the runner halted with the kill file written (alert) and sticky. No
+order is resent or replaced because its status is uncertain. Details and the fake-broker test
+list: docs/MNQ_PROTECTION_ANALYSIS.md "Safe recovery across the scheduled Gateway restart".
+
+The daily watchdog (~/.hermes/scripts/mnq_shadow_watchdog.py, Hermes cron daily 23:25Z) is a
+silent no-agent check: for every scheduled session whose close+75 min has passed it requires
+all four arms' outcomes, exact bar count against the schedule's expected count (early closes
+carry 1,155), normal finalize_reason, and a valid ledger/balance; holidays are absent from the
+schedule and produce no alarm; a missing session alarms for every arm. Exceptions return 2 with
+a logged WATCHDOG FAILED line so cron raises an error alert; clean days are only logged in
+~/.hermes/logs/mnq-shadow-watchdog.log. A stopped cron runner cannot self-report.

@@ -199,6 +199,21 @@ struct IbkrBroker::Impl : DefaultEWrapper {
         o.client_key = order.orderRef;
         o.quantity = DecimalFunctions::decimalToDouble(order.totalQuantity);
         o.side = order.action == "BUY" ? Side::Buy : Side::Sell;
+        // Carry the order's type and prices into the snapshot: recovery compares the working
+        // protective order against the journal before trusting it (an STP whose aux price
+        // differs from the journaled stop is not the order the runner placed).
+        if (order.orderType == "STP" || order.orderType == "STP LMT")
+            o.type = OrderType::Stop;
+        else if (order.orderType == "LMT")
+            o.type = OrderType::Limit;
+        else if (order.orderType.rfind("MKT", 0) == 0)
+            o.type = OrderType::Market;
+        if (o.type == OrderType::Limit && order.lmtPrice > 0.0 && order.lmtPrice < 1e100)
+            o.limit_price = order.lmtPrice;
+        if (o.type == OrderType::Stop && order.auxPrice > 0.0 && order.auxPrice < 1e100)
+            o.stop_price = order.auxPrice;
+        if (!order.ocaGroup.empty() && order.ocaGroup != "no oca")
+            o.oca_group = order.ocaGroup;
         snapshot.open_orders.push_back({o, OrderStatus::Submitted, 0, 0, 0});
     }
     void openOrderEnd() override {

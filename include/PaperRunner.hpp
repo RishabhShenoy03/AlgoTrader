@@ -75,31 +75,70 @@ class Runner {
     Pending pending() const { return pending_; }
     const std::string &stop_key() const { return stop_key_; }
 
-    // After a restart and a clean reconcile: adopt the open position and its average price.
-    // A stop the broker still reports working is recognised from the journal, not duplicated.
-    void recover(std::int64_t now_s) {
-        const double pos = trader_.position();
-        stop_key_.clear();
-        target_key_.clear();
-        for (const auto &o : trader_.engine().orders()) {
-            const std::string &k = o.order.client_key;
-            if (k.find(":exit-stop") != std::string::npos && working(o.status))
-                stop_key_ = k;
-            if (k.find(":exit-target") != std::string::npos && working(o.status))
-                target_key_ = k;
+    bool disconnected() const { return disconnected_; }
+    bool recovery_failed() const { return recovery_failed_; }
+
+    // After a process restart and a clean reconcile by the caller: adopt the position, working
+    // orders and verify protection against the journal. Nothing is ever re-sent because a
+    // status is unknown. Returns true when the runner is usable; otherwise it stays halted and
+    // alerts (the kill switch file carries the reason).
+    bool recover(std::int64_t now_s) {
+        disconnected_ = false;
+        reconnect_pending_ = false;
+        const std::string open_problem = unresolved_problem();
+        const std::string err =
+            !open_problem.empty() ? open_problem : adopt_and_verify(now_s, std::nullopt);
+        if (!err.empty()) {
+            recovery_failed_ = true;
+            halt("recovery failed: " + err);
+            return false;
         }
-        if (std::abs(pos) < 1e-9) {
-            phase_ = Phase::Flat;
-            return;
+        halted_ = false;
+        halt_reason_.clear();
+        emit("RECOVERED", now_s, "");
+        return true;
+    }
+
+    // Reconnect after a gateway restart (or any transport loss): reconcile a FRESH, complete
+    // broker snapshot - positions, executions and open orders - against the journal, then
+    // check protective-order status. The snapshot must have been requested after reconnecting;
+    // nothing is inferred from the pre-disconnect view. A failed reconciliation or any order
+    // whose state cannot be established leaves the runner halted with an alert, and nothing is
+    // resent or replaced. Safe to call on every reconnect: a second clean snapshot is a no-op.
+    bool recover_on_reconnect(const BrokerSnapshot &snapshot, std::int64_t now_s,
+                              const std::optional<Quote> &q = std::nullopt) {
+        if (!reconnect_pending_ && !disconnected_) {
+            note_ = "no reconnect recovery pending";
+            return false;
         }
-        const double avg = trader_.engine().average_price(1);
-        if (!(avg > 0))
-            return halt("open position without a recorded entry price");
-        entry_side_ = pos > 0 ? Side::Buy : Side::Sell;
-        entry_price_ = avg;
-        phase_ = Phase::Open;
-        note_ = stop_key_.empty() ? "recovered, stop not working" : "recovered with a working stop";
-        (void)now_s;
+        if (recovery_failed_)
+            return false; // already halted and alerted; an operator decides what happens next
+        if (!snapshot.complete || !snapshot.executions_complete)
+            return fail_recovery("incomplete broker snapshot");
+        try {
+            trader_.engine().reconcile(snapshot, now_s);
+        } catch (const std::exception &e) {
+            return fail_recovery(std::string("reconciliation: ") + e.what());
+        }
+        if (trader_.engine().reconciliation_required())
+            return fail_recovery("broker execution needs operator acknowledgement: " +
+                                 trader_.engine().reconciliation_reason());
+        const std::string open_problem = unresolved_problem();
+        if (!open_problem.empty())
+            return fail_recovery(open_problem);
+        const std::string order_problem = verify_open_orders(snapshot);
+        if (!order_problem.empty())
+            return fail_recovery(order_problem);
+        const std::string adopt_problem = adopt_and_verify(now_s, q);
+        if (!adopt_problem.empty())
+            return fail_recovery(adopt_problem);
+        disconnected_ = false;
+        reconnect_pending_ = false;
+        halted_ = false;
+        halt_reason_.clear();
+        note_ = "recovered after reconnect with a fresh snapshot";
+        emit("RECOVERED", now_s, "");
+        return true;
     }
 
     // Returns true when an entry order was sent.
@@ -155,8 +194,10 @@ class Runner {
     void tick(std::int64_t now_s, const std::optional<Quote> &q) {
         if (halted_)
             return;
-        if (!trader_.broker_ready())
-            return halt("broker not ready");
+        if (!trader_.broker_ready()) {
+            on_disconnect(now_s);
+            return;
+        }
         if (trader_.engine().halted())
             return halt("engine halted: " + trader_.engine().halt_reason());
 
@@ -516,6 +557,181 @@ class Runner {
         (void)now_s;
     }
 
+    // Any order the journal cannot settle is an operator matter: never resent, never replaced.
+    std::string unresolved_problem() const {
+        for (const auto &o : trader_.engine().orders()) {
+            if (o.status == ExecStatus::Quarantined || o.status == ExecStatus::Submitting ||
+                o.status == ExecStatus::Intent)
+                return "order " + o.order.client_key + " is " + to_string(o.status) +
+                       " after reconciliation; not resent or replaced";
+        }
+        return {};
+    }
+
+    // Every order the broker shows working must be the journaled order, unchanged. A broker
+    // order with the same key but another type, side, quantity or stop price is not ours to
+    // manage and is treated as a reconciliation failure.
+    std::string verify_open_orders(const BrokerSnapshot &snapshot) const {
+        for (const auto &s : snapshot.open_orders) {
+            const auto jo = trader_.engine().find(s.order.client_key);
+            if (!jo)
+                return "open order " + s.order.client_key + " is not in the journal";
+            if (s.order.type != jo->order.type)
+                return "open order " + s.order.client_key + " has a different type than the journal";
+            if (s.order.side != jo->order.side)
+                return "open order " + s.order.client_key + " has a different side than the journal";
+            if (std::abs(s.order.quantity - jo->order.quantity) > 1e-9)
+                return "open order " + s.order.client_key +
+                       " has a different quantity than the journal";
+            if (jo->order.type == OrderType::Stop && jo->order.stop_price && s.order.stop_price &&
+                std::abs(*s.order.stop_price - *jo->order.stop_price) > 1e-9)
+                return "open order " + s.order.client_key +
+                       " has a different stop price than the journal";
+        }
+        return {};
+    }
+
+    // Rebuild the runner's view from the reconciled journal. Returns an empty string on success
+    // or the reason protection cannot be verified. The only order this may ever send is a
+    // protective stop for a position whose entry filled while the process was disconnected and
+    // for which the journal has no stop at all; an existing stop that is not working HALTS.
+    std::string adopt_and_verify(std::int64_t now_s, const std::optional<Quote> &q) {
+        const double pos = trader_.position();
+        const auto &orders = trader_.engine().orders();
+        stop_attempts_ = 0;
+        target_attempts_ = 0;
+        std::string entry_working, stop_working_key, target_working_key;
+        for (const auto &o : orders) {
+            const std::string &k = o.order.client_key;
+            if (k.find(":exit-stop") != std::string::npos)
+                ++stop_attempts_;
+            if (k.find(":exit-target") != std::string::npos)
+                ++target_attempts_;
+            if (!working(o.status))
+                continue;
+            if (k.find(":entry") != std::string::npos) {
+                if (!entry_working.empty())
+                    return "two working entry orders";
+                entry_working = k;
+            } else if (k.find(":exit-stop") != std::string::npos) {
+                if (!stop_working_key.empty())
+                    return "two working protective stops";
+                stop_working_key = k;
+            } else if (k.find(":exit-target") != std::string::npos) {
+                if (!target_working_key.empty())
+                    return "two working targets";
+                target_working_key = k;
+            } else {
+                return "unrecognised working order " + k + " after reconciliation";
+            }
+        }
+        stop_key_.clear();
+        target_key_.clear();
+        entry_key_.clear();
+        pending_ = Pending::None;
+        note_.clear();
+
+        if (std::abs(pos) < kEps) {
+            if (!entry_working.empty()) {
+                const auto eo = order(entry_working);
+                entry_key_ = entry_working;
+                entry_side_ = eo->order.side;
+                entry_sent_ = now_s; // the first-send time is not journaled; timeout restarts
+                phase_ = Phase::Entering;
+                note_ = "recovered with the entry still working";
+                return {};
+            }
+            if (!stop_working_key.empty() || !target_working_key.empty())
+                return "a working exit order exists with no position";
+            phase_ = Phase::Flat;
+            note_ = "recovered flat";
+            return {};
+        }
+        const double avg = trader_.engine().average_price(1);
+        if (!(avg > 0))
+            return "open position without a recorded entry price";
+        entry_side_ = pos > 0 ? Side::Buy : Side::Sell;
+        entry_price_ = avg;
+        if (!entry_working.empty()) {
+            const auto eo = order(entry_working);
+            if ((entry_side_ == Side::Buy) != (eo->order.side == Side::Buy))
+                return "the working entry side does not match the position";
+            entry_key_ = entry_working;
+            entry_sent_ = now_s;
+            phase_ = Phase::Entering;
+            note_ = "recovered with a partially filled entry still working";
+        } else {
+            phase_ = Phase::Open;
+        }
+        if (!stop_working_key.empty()) {
+            const auto so = order(stop_working_key);
+            if (so->order.type != OrderType::Stop)
+                return "the working protective order is not a stop order";
+            if ((pos > 0) == (so->order.side == Side::Buy))
+                return "the protective stop is on the same side as the position";
+            const double remaining = so->order.quantity - so->filled;
+            if (remaining > std::abs(pos) + 1e-9)
+                return "the protective stop is larger than the position and could reverse it";
+            if (remaining < std::abs(pos) - 1e-9)
+                note_ = "protective stop covers only part of the position; resized on the next tick";
+            stop_key_ = stop_working_key;
+        } else {
+            for (const auto &o : orders) {
+                if (o.order.client_key.find(":exit-stop") != std::string::npos)
+                    return "protective stop " + o.order.client_key + " is " + to_string(o.status) +
+                           "; the position is not protected";
+            }
+            // No stop was ever sent: the entry filled while this process was away. Placing a
+            // stop for the verified position protects it; this is not a resend of an old order.
+            place_stop(now_s, q, pos);
+            if (stop_key_.empty())
+                return "could not establish a protective stop after recovery";
+        }
+        if (!target_working_key.empty()) {
+            const auto to = order(target_working_key);
+            if (to->order.type != OrderType::Limit)
+                return "the working target is not a limit order";
+            if ((pos > 0) == (to->order.side == Side::Buy))
+                return "the target is on the same side as the position";
+            if (to->order.quantity - to->filled > std::abs(pos) + 1e-9)
+                return "the target is larger than the position and could reverse it";
+            target_key_ = target_working_key;
+        }
+        if (note_.empty())
+            note_ = "recovered with a working stop";
+        return {};
+    }
+
+    void on_disconnect(std::int64_t now_s) {
+        if (disconnected_)
+            return;
+        disconnected_ = true;
+        reconnect_pending_ = true;
+        halted_ = true;
+        halt_reason_ = "broker not ready: disconnected; awaiting reconnect reconciliation";
+        phase_ = Phase::Halted;
+        note_ = halt_reason_;
+        pending_ = Pending::None;
+        // A transport loss is not an operator kill: no kill file, so a clean reconnect can
+        // resume. A failed reconciliation below does engage it and writes an alert.
+        emit("DISCONNECTED", now_s, "");
+    }
+
+    bool fail_recovery(const std::string &why) {
+        recovery_failed_ = true;
+        halted_ = true;
+        halt_reason_ = "recovery failed: " + why;
+        phase_ = Phase::Halted;
+        note_ = halt_reason_;
+        engage_kill_switch(cfg_.kill_file, "runner " + halt_reason_);
+        if (!audit_.empty()) {
+            std::ofstream f(audit_, std::ios::app);
+            f << "{\"event\":\"RECOVERY_FAILED\",\"session\":\"" << session_
+              << "\",\"reason\":\"" << why << "\"}\n";
+        }
+        return false;
+    }
+
     void place_stop(std::int64_t now_s, const std::optional<Quote> &q, double pos) {
         Signal stop;
         stop.arm = "mnq";
@@ -614,6 +830,9 @@ class Runner {
     Phase phase_{Phase::Flat};
     Pending pending_{Pending::None};
     bool halted_{false};
+    bool disconnected_{false};
+    bool reconnect_pending_{false};
+    bool recovery_failed_{false};
     std::string halt_reason_, note_;
     std::string entry_key_, stop_key_, target_key_, exit_key_, exit_kind_;
     std::string oca_group_;

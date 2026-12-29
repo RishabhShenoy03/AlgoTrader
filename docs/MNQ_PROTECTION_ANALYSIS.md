@@ -114,3 +114,47 @@ Assumptions in the fake broker (true by construction there, not tested against I
 5. Disconnect / process down: the resting broker orders survive, but the runner cannot resize,
    place replacements or flatten until it is back.
 6. A gap through the stop: protection exists, price does not.
+
+
+## Safe recovery across the scheduled Gateway restart (runner reconnect path)
+
+`Runner` now treats a transport loss as a *suspended* state, not an operator kill: the kill
+switch file is written only when reconciliation of the reconnected account fails.
+
+- On `tick()` with the broker not ready, `on_disconnect()` marks the runner halted/disconnected
+  (`disconnected() == true`, audit event `DISCONNECTED`) and clears phase/pending bookkeeping;
+  it sends and cancels nothing and does not create the kill file.
+- `recover_on_reconnect(snapshot, now, quote)` takes a **fresh, complete** snapshot obtained
+  after reconnecting (`complete` and `executions_complete` both required) and reconciles it
+  through `ExecutionEngine::reconcile`: recovered executions are booked first, broker positions
+  are compared against the journal (managed + approved external), and open orders are adopted
+  by their durable `clientKey`/orderRef.
+- It then verifies, before resuming anything:
+  * no journaled order is Quarantined, Submitting or Intent (state unknown -> halt, alert);
+  * `reconciliation_required()` is false (an overfill/reversal needs an operator);
+  * every broker open order equals its journaled order in type, side, quantity and stop price;
+  * if a position is open, a working **stop** exists for the position, on the correct side, not
+    larger than the position (larger could reverse it), and not a non-working journaled stop
+    (a cancelled, rejected, filled-while-open or quarantined stop fails recovery);
+  * if no stop was ever sent (an entry filled while disconnected), a protective stop is placed
+    for the verified position - establishing protection is not a resend;
+  * a working target (OCA mode) is adopted and checked the same way.
+- On any failure: `recovery_failed() == true`, `halted()` stays true, the kill file is engaged
+  and audit `RECOVERY_FAILED` is written; the failure is sticky - a later late acknowledgement
+  does not clear it and `recover_on_reconnect` refuses further automatic attempts. Nothing is
+  resent or replaced because a status is unknown.
+- On success both runner and engine halt flags are cleared and the audit gets `RECOVERED`;
+  calling it again with another clean snapshot after a later reconnect is idempotent.
+- `recover(now)` (process restart, after the caller reconciled) now uses the same protection
+  checks, so a restart with a cancelled or quarantined stop halts instead of reporting "open".
+
+Fake-broker tests (`paper_runner_tests`, 200 checks total): stop fills during the disconnect
+(booked from snapshot executions, flat, no resend); entry fill during the disconnect (stop
+placed once, then no duplicate on the next tick); missing stop (quarantined, no replacement,
+kill switch, late ack does not clear); cancelled stop (halt naming it, no target/resize);
+late acknowledgement of an unacked entry (status updates, runner stays halted, no resend);
+late-acked entry present in a fresh snapshot (adopted Acknowledged, resumes Entering, fill then
+places the stop); repeated reconnect snapshots (no duplicates); incomplete execution history
+(refused and alerted). `IbkrBroker::openOrder` now fills order type, limit/stop price and
+ocaGroup into the snapshot so the same checks work against the live adapter (not exercised
+with a real order: submissions remain disabled).

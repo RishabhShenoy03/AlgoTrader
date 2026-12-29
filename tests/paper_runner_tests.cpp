@@ -746,9 +746,11 @@ void test_disconnect_halts() {
     f.open(28381.0);
     f.broker.connected = false;
     f.runner->tick(kNow + 5, std::nullopt);
-    check(f.runner->halted(), "a disconnected broker halts the runner");
+    check(f.runner->halted(), "a disconnected broker stops the runner");
     check(f.broker.submits == 2, "nothing new was sent while disconnected");
-    check(kill_switch_active(f.dir.kill()), "and the kill switch is engaged");
+    check(f.runner->disconnected(), "and it knows the loss was a transport one");
+    check(!kill_switch_active(f.dir.kill()),
+          "a transport loss alone does not trip the operator kill switch");
 }
 
 void test_unverifiable_position_halts() {
@@ -807,6 +809,210 @@ void test_restart_recovers_the_open_position() {
     }
 }
 
+
+// ---------- reconnect recovery after the scheduled gateway restart ---------------------
+
+BrokerSnapshot reconnect_snapshot(double pos, std::vector<OrderState> open = {},
+                                 std::vector<Fill> exec = {}) {
+    BrokerSnapshot s = snap("DUR336102", pos);
+    s.open_orders = std::move(open);
+    s.executions = std::move(exec);
+    return s;
+}
+
+OrderState working_order(const Order &o, double broker_id, double filled = 0) {
+    OrderState os;
+    os.order = o;
+    os.order.id = broker_id;
+    os.status = OrderStatus::Submitted;
+    os.filled_quantity = filled;
+    return os;
+}
+
+void test_reconnect_books_a_stop_fill_during_disconnect() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    check(f.runner->halted() && f.runner->disconnected(), "disconnected");
+    // The stop filled at the broker while no callback could reach the runner.
+    Fill fill;
+    fill.execution_id = "disc-fill-1";
+    fill.order_id = 501;             // the broker's id after the restart
+    fill.ticker = 1;
+    fill.side = Side::Sell;
+    fill.quantity = 1;
+    fill.price = 28330.75;
+    fill.client_key = stop.client_key;
+    BrokerSnapshot s = reconnect_snapshot(0, {}, {fill});
+    f.broker.connected = true;
+    check(f.runner->recover_on_reconnect(s, kNow + 120), "a stop fill during the disconnect recovers");
+    check(!f.runner->halted(), "not halted after the fill is booked from executions");
+    check(f.runner->phase() == Runner::Phase::Flat, "flat because the broker's execution was booked");
+    check(std::abs(f.trader->position()) < 1e-9, "the position is closed");
+    const auto st = f.trader->engine().find(stop.client_key);
+    check(st && st->status == ExecStatus::Filled, "the stop is Filled from the recovered execution");
+    check(f.broker.submits == 2, "no order resent or replaced");
+    check(!kill_switch_active(f.dir.kill()), "no kill switch on a clean reconciliation");
+}
+
+void test_reconnect_entry_fill_gets_a_stop() {
+    Fixture f;
+    check(f.runner->on_signal(long_signal(), live(28380.75, 28381.0), kNow), "entry sent");
+    const Order &entry = f.broker.submitted.back();
+    f.broker.ack(entry);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    // The entry filled while the runner was disconnected; no stop had ever been sent.
+    Fill fill;
+    fill.execution_id = "disc-entry-fill";
+    fill.order_id = 601;
+    fill.ticker = 1;
+    fill.side = Side::Buy;
+    fill.quantity = 1;
+    fill.price = 28381.0;
+    fill.client_key = entry.client_key;
+    BrokerSnapshot s = reconnect_snapshot(1, {}, {fill});
+    f.broker.connected = true;
+    check(f.runner->recover_on_reconnect(s, kNow + 120), "an entry fill during the disconnect recovers");
+    check(f.runner->phase() == Runner::Phase::Open, "open position adopted");
+    check(std::abs(f.trader->position() - 1) < 1e-9, "position is one");
+    check(f.broker.submits == 2, "exactly one protective stop is placed for the new position");
+    const Order &stop = f.broker.submitted.back();
+    check(stop.type == OrderType::Stop && std::abs(stop.quantity - 1) < 1e-9,
+          "the stop covers the position");
+    check(stop.stop_price && std::abs(*stop.stop_price - 28331.0) < 1e-9, "at entry - 50 points");
+    check(f.runner->halted() == false && !f.runner->recovery_failed(), "usable again");
+    f.runner->tick(kNow + 121, std::nullopt);
+    check(f.broker.submits == 2, "the next tick sends no second stop");
+}
+
+void test_reconnect_missing_stop_halts_and_is_not_replaced() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    BrokerSnapshot s = reconnect_snapshot(1); // position still there, no open orders, no executions
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(s, kNow + 120), "a stop missing from the snapshot is not accepted");
+    check(f.runner->halted(), "the runner stays halted");
+    check(f.runner->recovery_failed(), "and marks the reconciliation failed");
+    check(f.runner->halt_reason().find("recovery failed") != std::string::npos, "with a reason");
+    check(kill_switch_active(f.dir.kill()), "and alerts through the kill switch file");
+    check(f.broker.submits == 2, "no replacement stop is sent merely because the state is unknown");
+    const auto st = f.trader->engine().find(stop.client_key);
+    check(st && st->status == ExecStatus::Quarantined, "the journaled stop is quarantined, not rewritten");
+    // A late acknowledgement alone does not clear the halt or cause a resend.
+    f.broker.ack(stop);
+    check(f.runner->halted() && f.runner->recovery_failed(), "a late acknowledgement leaves it halted");
+    check(!f.runner->recover_on_reconnect(reconnect_snapshot(1, {working_order(stop, 702)}), kNow + 150),
+          "a later snapshot cannot clear a failed reconciliation automatically");
+    check(f.broker.submits == 2, "still nothing resent");
+}
+
+void test_reconnect_cancelled_stop_halts() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.runner->tick(kNow + 5, live(28481.25, 28481.5, kNow + 5)); // target touched: cancel stop
+    f.broker.status(stop, OrderStatus::Cancelled, 0);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 6, std::nullopt);
+    BrokerSnapshot s = reconnect_snapshot(1);
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(s, kNow + 120), "a cancelled stop stops the recovery");
+    check(f.runner->halted() && f.runner->recovery_failed(), "halted with a failed reconciliation");
+    check(kill_switch_active(f.dir.kill()), "and alerted");
+    check(f.broker.submits == 2, "no target and no replacement stop are sent");
+    check(f.runner->halt_reason().find("cancelled") != std::string::npos, "the reason names the cancelled stop");
+}
+
+void test_reconnect_late_ack_does_not_clear_a_halt() {
+    Fixture f;
+    check(f.runner->on_signal(long_signal(), live(28380.75, 28381.0), kNow), "entry sent");
+    const Order &entry = f.broker.submitted.back(); // deliberately not acknowledged
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    BrokerSnapshot s = reconnect_snapshot(0); // broker does not show it and reports no execution
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(s, kNow + 120), "an unacknowledged order not in the snapshot fails");
+    check(f.runner->halted() && kill_switch_active(f.dir.kill()), "halted and alerted");
+    check(f.broker.submits == 1, "the entry is not resent");
+    f.broker.ack(entry); // the late acknowledgement arrives now
+    const auto e = f.trader->engine().find(entry.client_key);
+    check(e && e->status == ExecStatus::Acknowledged, "the late ack updates the journaled status");
+    check(f.runner->halted() && f.runner->recovery_failed(), "but the runner stays halted");
+    check(f.broker.submits == 1, "and nothing is resent");
+}
+
+void test_reconnect_adopts_a_late_acknowledged_entry_from_a_fresh_snapshot() {
+    Fixture f;
+    check(f.runner->on_signal(long_signal(), live(28380.75, 28381.0), kNow), "entry sent");
+    const Order &entry = f.broker.submitted.back(); // no ack before the disconnect
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    BrokerSnapshot s = reconnect_snapshot(0, {working_order(entry, 801)});
+    f.broker.connected = true;
+    check(f.runner->recover_on_reconnect(s, kNow + 120), "a snapshot that shows the order working recovers");
+    check(f.runner->phase() == Runner::Phase::Entering, "back in Entering");
+    check(f.broker.submits == 1, "the entry is adopted, not resent");
+    const auto e = f.trader->engine().find(entry.client_key);
+    check(e && e->status == ExecStatus::Acknowledged, "adopted as acknowledged");
+    f.broker.ack(entry); // a duplicate/late acknowledgement is harmless
+    f.broker.fill(entry, "entry-fill", 1, 28381.0);
+    f.runner->tick(kNow + 130, std::nullopt);
+    f.runner->tick(kNow + 131, std::nullopt);
+    check(std::abs(f.trader->position() - 1) < 1e-9, "the fill is booked after recovery");
+    check(f.broker.submits == 2 && f.broker.submitted.back().type == OrderType::Stop,
+          "the protective stop follows the recovered entry");
+}
+
+void test_reconnect_repeated_snapshots_are_safe() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    f.broker.connected = true;
+    check(f.runner->recover_on_reconnect(reconnect_snapshot(1, {working_order(stop, 701)}), kNow + 120),
+          "first reconnect recovers");
+    check(f.runner->phase() == Runner::Phase::Open && !f.runner->halted(), "open and usable");
+    check(f.broker.submits == 2, "nothing sent on recovery");
+    f.broker.connected = false;
+    f.runner->tick(kNow + 130, std::nullopt);
+    f.broker.connected = true;
+    check(f.runner->recover_on_reconnect(reconnect_snapshot(1, {working_order(stop, 702)}), kNow + 240),
+          "a second reconnect recovers again");
+    check(f.broker.submits == 2, "still no orders sent");
+    check(f.runner->phase() == Runner::Phase::Open, "still open");
+    f.runner->tick(kNow + 241, std::nullopt);
+    check(f.broker.submits == 2, "ticks after recovery do not duplicate the stop");
+    check(!kill_switch_active(f.dir.kill()), "no alert on clean recoveries");
+}
+
+void test_reconnect_incomplete_snapshot_is_refused() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    BrokerSnapshot s = reconnect_snapshot(1, {working_order(stop, 703)});
+    s.executions_complete = false;
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(s, kNow + 120), "an incomplete execution history is refused");
+    check(f.runner->halted() && f.runner->recovery_failed(), "halted and marked failed");
+    check(kill_switch_active(f.dir.kill()), "alerted");
+    check(f.broker.submits == 2, "nothing sent");
+}
+
+
 } // namespace
 
 int main() {
@@ -838,6 +1044,14 @@ int main() {
     test_disconnect_halts();
     test_unverifiable_position_halts();
     test_restart_recovers_the_open_position();
+    test_reconnect_books_a_stop_fill_during_disconnect();
+    test_reconnect_entry_fill_gets_a_stop();
+    test_reconnect_missing_stop_halts_and_is_not_replaced();
+    test_reconnect_cancelled_stop_halts();
+    test_reconnect_late_ack_does_not_clear_a_halt();
+    test_reconnect_adopts_a_late_acknowledged_entry_from_a_fresh_snapshot();
+    test_reconnect_repeated_snapshots_are_safe();
+    test_reconnect_incomplete_snapshot_is_refused();
     if (failures == 0)
         std::cout << "Paper runner: receipt-time entry, exits, flatten, concurrency, overfill, "
                      "disconnect and restart passed (" << checks << " checks)\n";
