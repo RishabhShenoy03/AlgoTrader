@@ -43,6 +43,7 @@ struct TempDir {
 
 struct FakeBroker : Broker {
     bool connected{true};
+    bool read_only_mode{false};
     BrokerCallbacks cb;
     int submits{0}, cancels{0};
     std::deque<Order> submitted; // deque: references stay valid as more orders are added
@@ -50,9 +51,12 @@ struct FakeBroker : Broker {
     void connect() override { connected = true; }
     void disconnect() override { connected = false; }
     bool ready() const override { return connected; }
+    bool read_only() const override { return read_only_mode; }
     void submit(const Order &o) override {
         ++submits;
         submitted.push_back(o);
+        if (read_only_mode)
+            throw std::runtime_error("read-only broker refuses submission");
         if (on_submit)
             on_submit(o);
     }
@@ -1013,6 +1017,264 @@ void test_reconnect_incomplete_snapshot_is_refused() {
 }
 
 
+
+// ---------- recovery guards: disarmed / read-only, full coverage, operator halts ----------
+
+void test_disarmed_recovery_cannot_send_a_missing_stop() {
+    // A position whose entry filled with no stop ever journaled: armed=no must not attempt an order.
+    TempDir d;
+    FakeBroker broker;
+    TrialConfig cfg = configured(d);
+    ExecLimits limits = exec_limits();
+    {
+        auto journal = std::make_unique<EventJournal>(d.journal());
+        PaperTrader t(broker, *journal, limits, cfg, "DUR336102", d.audit());
+        t.open();
+        t.set_managed_account_verified(true);
+        t.engine().reconcile(snap("DUR336102"), kNow);
+        Runner r(t, cfg, RunnerRules{}, "2026-12-28", kNow + 7200, kNow + 8000, d.audit());
+        check(r.on_signal(long_signal(), live(28380.75, 28381.0), kNow), "entry sent");
+        const Order &e = broker.submitted.back();
+        broker.ack(e);
+        broker.fill(e, "pre-fill", 1, 28381.0); // filled with no stop ever sent
+    }
+    check(broker.submits == 1, "one entry, no stop before the restart");
+    TrialConfig disarmed = cfg;
+    disarmed.armed = false;
+    auto journal = std::make_unique<EventJournal>(d.journal());
+    PaperTrader t(broker, *journal, limits, disarmed, "DUR336102", d.audit());
+    t.open();
+    t.set_managed_account_verified(true);
+    Runner r(t, disarmed, RunnerRules{}, "2026-12-28", kNow + 7200, kNow + 8000, d.audit());
+    broker.connected = false;
+    r.tick(kNow + 10, std::nullopt); // transport loss -> suspended
+    broker.connected = true;
+    check(!r.recover_on_reconnect(snap("DUR336102", 1), kNow + 60),
+          "disarmed recovery cannot establish the missing stop");
+    check(r.halted() && r.recovery_failed(), "halted and marked failed");
+    check(r.halt_reason().find("disarmed") != std::string::npos,
+          "the reason names the disarmed configuration: " + r.halt_reason());
+    check(r.halt_reason().find("no order was sent") != std::string::npos, "and says nothing was sent");
+    check(broker.submits == 1 && broker.cancels == 0, "no submit, modify or cancel reached the broker");
+    check(kill_switch_active(d.kill()), "alerts through the kill switch file");
+}
+
+void test_read_only_recovery_cannot_send_a_missing_stop() {
+    Fixture f;
+    check(f.runner->on_signal(long_signal(), live(28380.75, 28381.0), kNow), "entry sent");
+    const Order &entry = f.broker.submitted.back();
+    f.broker.ack(entry);
+    f.broker.read_only_mode = true; // the broker session is now read-only (e.g. mnq_runner's adapter)
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    Fill fill;
+    fill.execution_id = "ro-entry-fill";
+    fill.order_id = 611;
+    fill.ticker = 1;
+    fill.side = Side::Buy;
+    fill.quantity = 1;
+    fill.price = 28381.0;
+    fill.client_key = entry.client_key;
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(reconnect_snapshot(1, {}, {fill}), kNow + 120),
+          "a read-only session cannot establish the missing stop");
+    check(f.runner->halted() && f.runner->recovery_failed(), "halted and marked failed");
+    check(f.runner->halt_reason().find("read-only") != std::string::npos,
+          "the reason names the read-only session: " + f.runner->halt_reason());
+    check(f.runner->halt_reason().find("no order was sent") != std::string::npos, "and says nothing was sent");
+    check(f.broker.submits == 1 && f.broker.cancels == 0, "no submit, modify or cancel was even attempted");
+    check(std::abs(f.trader->position() - 1) < 1e-9, "the verified position is still open and unprotected");
+    check(kill_switch_active(f.dir.kill()), "alerts through the kill switch file");
+}
+
+void test_reconnect_partial_stop_coverage_halts() {
+    Fixture f(2, true, 4, 0, false);
+    check(f.runner->on_signal(long_signal(), live(28381.0, 28381.25), kNow), "qty-2 entry sent");
+    const Order &entry = f.broker.submitted.back();
+    f.broker.ack(entry);
+    f.broker.fill(entry, "p1", 1, 28381.25); // partial fill: one contract
+    f.runner->tick(kNow + 1, std::nullopt);
+    check(f.broker.submits == 2, "a stop was placed for the filled contract");
+    const Order &stop = f.broker.submitted.back();
+    check(stop.type == OrderType::Stop && std::abs(stop.quantity - 1) < 1e-9, "stop covers one");
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 2, std::nullopt);
+    // The second entry contract fills while disconnected: position 2, stop still 1.
+    Fill fill2;
+    fill2.execution_id = "p2";
+    fill2.order_id = 606;
+    fill2.ticker = 1;
+    fill2.side = Side::Buy;
+    fill2.quantity = 1;
+    fill2.price = 28381.25;
+    fill2.client_key = entry.client_key;
+    BrokerSnapshot s = reconnect_snapshot(2, {working_order(stop, 710)}, {fill2});
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(s, kNow + 120),
+          "a stop covering only part of the position is not accepted");
+    check(f.runner->halted() && f.runner->recovery_failed(), "halted, protection incomplete");
+    check(f.runner->halt_reason().find("covers only") != std::string::npos,
+          "the reason states the shortfall: " + f.runner->halt_reason());
+    check(f.broker.submits == 2 && f.broker.cancels == 0,
+          "no resize, replacement or cancel is sent automatically");
+    check(kill_switch_active(f.dir.kill()), "alerted");
+}
+
+void test_reconnect_requires_the_working_stop_to_match_the_journal() {
+    // Side.
+    {
+        Fixture f;
+        f.open(28381.0);
+        const Order &stop = f.broker.submitted.back();
+        f.broker.ack(stop);
+        f.broker.connected = false;
+        f.runner->tick(kNow + 5, std::nullopt);
+        OrderState os = working_order(stop, 901);
+        os.order.side = Side::Buy; // a long's protective stop must be a sell
+        f.broker.connected = true;
+        check(!f.runner->recover_on_reconnect(reconnect_snapshot(1, {os}), kNow + 120),
+              "a stop on the wrong side fails recovery");
+        check(f.runner->halt_reason().find("side") != std::string::npos,
+              "the reason names the side");
+        check(f.broker.submits == 2 && f.runner->halted() && f.runner->recovery_failed(),
+              "halted and nothing sent");
+    }
+    // Contract.
+    {
+        Fixture f;
+        f.open(28381.0);
+        const Order &stop = f.broker.submitted.back();
+        f.broker.ack(stop);
+        f.broker.connected = false;
+        f.runner->tick(kNow + 5, std::nullopt);
+        OrderState os = working_order(stop, 902);
+        os.order.ticker = 2; // another contract
+        f.broker.connected = true;
+        check(!f.runner->recover_on_reconnect(reconnect_snapshot(1, {os}), kNow + 120),
+              "a stop for another contract fails recovery");
+        check(f.runner->halt_reason().find("contract") != std::string::npos,
+              "the reason names the contract");
+        check(f.broker.submits == 2, "no replacement sent");
+    }
+    // Stop price.
+    {
+        Fixture f;
+        f.open(28381.0);
+        const Order &stop = f.broker.submitted.back();
+        f.broker.ack(stop);
+        f.broker.connected = false;
+        f.runner->tick(kNow + 5, std::nullopt);
+        OrderState os = working_order(stop, 903);
+        os.order.stop_price = *os.order.stop_price + 0.25;
+        f.broker.connected = true;
+        check(!f.runner->recover_on_reconnect(reconnect_snapshot(1, {os}), kNow + 120),
+              "a stop at another price fails recovery");
+        check(f.runner->halt_reason().find("stop price") != std::string::npos,
+              "the reason names the stop price");
+        check(f.broker.submits == 2, "no replacement sent");
+    }
+}
+
+void test_reconnect_checks_oca_pair_details() {
+    // Matching pair: both adopted, nothing re-sent.
+    {
+        Fixture f(1, true, 3, 0, true);
+        f.open(28381.0);
+        const Order &stop = f.broker.submitted[1];
+        const Order &tgt = f.broker.submitted[2];
+        f.broker.ack(stop);
+        f.broker.ack(tgt);
+        f.broker.connected = false;
+        f.runner->tick(kNow + 5, std::nullopt);
+        f.broker.connected = true;
+        check(f.runner->recover_on_reconnect(
+                  reconnect_snapshot(1, {working_order(stop, 911), working_order(tgt, 912)}), kNow + 120),
+              "an intact OCA pair recovers");
+        check(f.runner->phase() == Runner::Phase::Open && f.broker.submits == 3,
+              "both legs adopted, none re-sent");
+        f.runner->tick(kNow + 121, std::nullopt);
+        check(f.broker.submits == 3, "the next tick sends no new OCA leg");
+    }
+    // One leg in another OCA group: reconciliation fails.
+    {
+        Fixture f(1, true, 3, 0, true);
+        f.open(28381.0);
+        const Order &stop = f.broker.submitted[1];
+        const Order &tgt = f.broker.submitted[2];
+        f.broker.ack(stop);
+        f.broker.ack(tgt);
+        f.broker.connected = false;
+        f.runner->tick(kNow + 5, std::nullopt);
+        OrderState ot = working_order(tgt, 914);
+        ot.order.oca_group = "another-group";
+        f.broker.connected = true;
+        check(!f.runner->recover_on_reconnect(
+                  reconnect_snapshot(1, {working_order(stop, 913), ot}), kNow + 120),
+              "a mismatched OCA group fails recovery");
+        check(f.runner->halt_reason().find("OCA") != std::string::npos, "the reason names the OCA group");
+        check(f.broker.submits == 3 && f.broker.cancels == 0 && f.runner->halted(),
+              "halted; nothing sent or cancelled");
+    }
+}
+
+void test_reconnect_does_not_clear_the_kill_switch() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    engage_kill_switch(f.dir.kill(), "operator kill switch");
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(reconnect_snapshot(1, {working_order(stop, 921)}), kNow + 120),
+          "an engaged kill switch blocks clean recovery");
+    check(f.runner->halted() && f.runner->recovery_failed(), "stays halted");
+    check(kill_switch_active(f.dir.kill()), "the kill switch file is left in place");
+    check(f.runner->halt_reason().find("kill switch") != std::string::npos, "the reason names the kill switch");
+    check(f.broker.submits == 2 && f.broker.cancels == 0, "no orders");
+}
+
+void test_reconnect_does_not_clear_an_operator_engine_halt() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    f.trader->engine().kill("operator halt");
+    f.broker.connected = true;
+    check(!f.runner->recover_on_reconnect(reconnect_snapshot(1, {working_order(stop, 922)}), kNow + 120),
+          "an independent engine halt blocks clean recovery");
+    check(f.trader->engine().halted(), "the engine stays halted");
+    check(f.trader->engine().operator_halt(), "the operator-halt flag is set");
+    check(f.runner->halted() && f.runner->recovery_failed(), "runner stays halted");
+    check(f.runner->halt_reason().find("operator halt") != std::string::npos,
+          "the reason names the operator halt: " + f.runner->halt_reason());
+    check(f.broker.submits == 2 && f.broker.cancels == 0, "no orders");
+}
+
+
+void test_read_only_recovery_never_cancels_the_resting_stop() {
+    Fixture f;
+    f.open(28381.0);
+    const Order &stop = f.broker.submitted.back();
+    f.broker.ack(stop);
+    f.broker.connected = false;
+    f.runner->tick(kNow + 5, std::nullopt);
+    f.broker.read_only_mode = true;
+    f.broker.connected = true;
+    check(f.runner->recover_on_reconnect(reconnect_snapshot(1, {working_order(stop, 931)}), kNow + 120),
+          "a verified working stop needs no order, so recovery can adopt it read-only");
+    check(f.broker.submits == 2 && f.broker.cancels == 0, "recovery itself sent and cancelled nothing");
+    f.runner->tick(kNow + 7200, std::nullopt); // deadline would normally cancel the stop to flatten
+    check(f.broker.cancels == 0 && f.broker.submits == 2, "a read-only session cannot cancel or flatten");
+    check(f.runner->halted() && f.runner->halt_reason().find("read-only") != std::string::npos,
+          "it halts naming the read-only session: " + f.runner->halt_reason());
+    check(f.trader->engine().find(stop.client_key)->status == ExecStatus::Acknowledged,
+          "the stop stays untouched at the broker");
+}
+
 } // namespace
 
 int main() {
@@ -1052,6 +1314,14 @@ int main() {
     test_reconnect_adopts_a_late_acknowledged_entry_from_a_fresh_snapshot();
     test_reconnect_repeated_snapshots_are_safe();
     test_reconnect_incomplete_snapshot_is_refused();
+    test_disarmed_recovery_cannot_send_a_missing_stop();
+    test_read_only_recovery_cannot_send_a_missing_stop();
+    test_reconnect_partial_stop_coverage_halts();
+    test_reconnect_requires_the_working_stop_to_match_the_journal();
+    test_reconnect_checks_oca_pair_details();
+    test_reconnect_does_not_clear_the_kill_switch();
+    test_reconnect_does_not_clear_an_operator_engine_halt();
+    test_read_only_recovery_never_cancels_the_resting_stop();
     if (failures == 0)
         std::cout << "Paper runner: receipt-time entry, exits, flatten, concurrency, overfill, "
                      "disconnect and restart passed (" << checks << " checks)\n";

@@ -342,3 +342,18 @@ open across 15:45Z would keep only its broker stop — not its runner-managed ta
 flatten — until the operator intervenes. A future runner needs either a resumable reconnect path
 or a pre-15:45Z guard (e.g. no new entries near the reset plus a recovery task), decided before
 arming.
+
+
+### 9f. 2026-12-29: recovery guards; timing note
+
+Reconnect recovery never submits, modifies or cancels in a disarmed or read-only session: a
+missing stop is reported as an unprotected position (halt + alert) rather than sent. A working
+stop must cover the full remaining position (quantity - filled == |position|), on the right
+contract, side, price and OCA group; mismatches fail recovery. Kill-switch files and operator
+`engine().kill()` halts are not cleared by recovery/reconcile (operator resume only). Details:
+docs/MNQ_PROTECTION_ANALYSIS.md "Recovery guards (2026-12-29)" and docs/MNQ_PAPER_TRIAL.md §15.
+
+Timing note: the progress report taken at 15:34Z on 2026-12-29 saw 980 bars at the 15:30Z poll;
+its 15:45Z failed-poll sentence described the recurring daily Gateway restart seen on Dec 28 and
+earlier, not a Dec 29 event (that poll had not run yet). Dec 29's 15:45Z polls failed and its
+15:50Z polls caught up to 1,000 bars on both feeds; no manual pulls.

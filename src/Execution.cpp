@@ -200,7 +200,7 @@ void ExecutionEngine::replay() {
     for (const auto &r : journal_.replay()) {
         const auto f = split(r.payload);
         if (r.type == "exec_intent") {
-            if (f.size() != 9 && f.size() != 10 && f.size() != 11)
+            if (f.size() != 9 && f.size() != 10 && f.size() != 11 && f.size() != 12)
                 throw std::runtime_error("malformed intent record");
             ExecOrder o;
             o.client_key = f[0];
@@ -218,11 +218,13 @@ void ExecutionEngine::replay() {
             o.order.id = static_cast<OrderId>(number(f[8], "local order id"));
             if (f.size() >= 10 && f[9] == "1")
                 o.order.reduce_only = true;
-            if (f.size() == 11) {
+            if (f.size() >= 11) {
                 const double sp = number(f[10], "stop price");
                 if (sp > 0)
                     o.order.stop_price = sp;
             }
+            if (f.size() == 12 && !f[11].empty())
+                o.order.oca_group = f[11];
             o.updated_s = o.created_s;
             o.order.client_key = o.client_key;
             orders_[o.client_key] = o;
@@ -277,11 +279,18 @@ void ExecutionEngine::replay() {
         } else if (r.type == "exec_kill") {
             halted_ = true;
             halt_reason_ = f.empty() ? "killed" : f[0];
+        } else if (r.type == "exec_operator_halt") {
+            halted_ = true;
+            operator_halt_ = true;
+            halt_reason_ = f.empty() ? "operator kill" : f[0];
         } else if (r.type == "exec_resume") {
             // Deliberately does NOT clear the halt. A previous process reconciled once;
             // this one has no evidence about what the broker did while it was down, so it
             // must reconcile again before any submission. (The record stays in the journal
-            // as history.)
+            // as history.) Only an operator resume record clears the operator flag, so a
+            // restarted process may reconcile without resurrecting a halt the operator lifted.
+            if (!f.empty() && f[0] == "operator")
+                operator_halt_ = false;
         }
     }
     // Anything still working was interrupted mid-flight: its submit may or may not have
@@ -337,7 +346,8 @@ void ExecutionEngine::journal_exec(const ExecOrder &o, const std::string &type,
                                                        : "market")
           << '|' << o.order.quantity
           << '|' << o.order.limit_price.value_or(0.0) << '|' << o.order.multiplier << '|' << o.created_s
-          << '|' << o.order.id << '|' << (o.order.reduce_only ? 1 : 0) << '|' << o.order.stop_price.value_or(0.0);
+          << '|' << o.order.id << '|' << (o.order.reduce_only ? 1 : 0) << '|' << o.order.stop_price.value_or(0.0)
+          << '|' << clean(o.order.oca_group);
         payload = p.str();
     } else if (type == "exec_status") {
         std::ostringstream p;
@@ -525,6 +535,10 @@ ExecResult ExecutionEngine::submit(Order intent, const PriceMark &mark, std::int
     // Idempotency: a key that exists in any state is refused. No resubmission, ever.
     if (orders_.contains(intent.client_key))
         return ExecResult::Duplicate;
+    if (broker_.read_only()) {
+        block_reason_ = "broker is read-only";
+        return ExecResult::Blocked;
+    }
     roll_day(now_s);
     const auto verdict = check(intent, mark, now_s);
     if (!verdict.allowed) {
@@ -565,6 +579,10 @@ void ExecutionEngine::cancel(const std::string &client_key, std::int64_t now_s) 
     auto &o = require(client_key);
     if (is_terminal(o.status) || o.status == ExecStatus::Quarantined)
         return;
+    if (broker_.read_only()) {
+        fail_closed("cancel refused for " + client_key + ": broker is read-only");
+        return;
+    }
     o.cancel_requested_s = now_s;
     set_state(o, ExecStatus::CancelPending, now_s);
     try {
@@ -926,7 +944,7 @@ void ExecutionEngine::reconcile(const BrokerSnapshot &snapshot, std::int64_t now
             fail_closed("unexplained position in broker account (" + detail + ")");
         throw std::runtime_error("position reconciliation mismatch; do not trade until resolved");
     }
-    if (!reconciliation_required_) {
+    if (!reconciliation_required_ && !operator_halt_) {
         halted_ = false;
         halt_reason_.clear();
     }
@@ -962,6 +980,10 @@ void ExecutionEngine::kill(std::string reason) {
     if (reason.empty())
         reason = "operator kill";
     fail_closed(reason);
+    // A separate durable record: an operator halt must survive a clean reconcile, unlike a
+    // transport/internal fail-closed halt which reconcile is allowed to clear.
+    operator_halt_ = true;
+    journal_.append({0, std::to_string(clock_()), "exec_operator_halt", clean(reason)});
 }
 
 void ExecutionEngine::resume() {
@@ -973,6 +995,7 @@ void ExecutionEngine::resume() {
                                  reconciliation_reason_);
     halted_ = false;
     halt_reason_.clear();
+    operator_halt_ = false;
     journal_.append({0, std::to_string(clock_()), "exec_resume", "operator"});
 }
 

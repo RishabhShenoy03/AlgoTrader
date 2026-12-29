@@ -85,6 +85,16 @@ class Runner {
     bool recover(std::int64_t now_s) {
         disconnected_ = false;
         reconnect_pending_ = false;
+        if (trader_.kill_switch_on()) {
+            recovery_failed_ = true;
+            halt("recovery failed: kill switch is engaged; recovery does not clear it");
+            return false;
+        }
+        if (trader_.engine().halted()) {
+            recovery_failed_ = true;
+            halt("recovery failed: engine is halted: " + trader_.engine().halt_reason());
+            return false;
+        }
         const std::string open_problem = unresolved_problem();
         const std::string err =
             !open_problem.empty() ? open_problem : adopt_and_verify(now_s, std::nullopt);
@@ -113,6 +123,8 @@ class Runner {
         }
         if (recovery_failed_)
             return false; // already halted and alerted; an operator decides what happens next
+        if (trader_.kill_switch_on())
+            return fail_recovery("kill switch is engaged; recovery does not clear it");
         if (!snapshot.complete || !snapshot.executions_complete)
             return fail_recovery("incomplete broker snapshot");
         try {
@@ -123,6 +135,8 @@ class Runner {
         if (trader_.engine().reconciliation_required())
             return fail_recovery("broker execution needs operator acknowledgement: " +
                                  trader_.engine().reconciliation_reason());
+        if (trader_.engine().halted())
+            return fail_recovery("engine is halted: " + trader_.engine().halt_reason());
         const std::string open_problem = unresolved_problem();
         if (!open_problem.empty())
             return fail_recovery(open_problem);
@@ -282,7 +296,7 @@ class Runner {
                 return;
         }
         if (!done && now_s - entry_sent_ >= rules_.entry_timeout_s) {
-            trader_.engine().cancel(entry_key_, now_s);
+            request_cancel(entry_key_, now_s);
             emit("ENTRY_CANCEL_REQUESTED", now_s, entry_key_);
             return;
         }
@@ -291,7 +305,7 @@ class Runner {
                 const auto so = order(stop_key_);
                 if (stop_working() && so && so->order.quantity < std::abs(pos) - 1e-9) {
                     pending_ = Pending::Protect;
-                    trader_.engine().cancel(stop_key_, now_s);
+                    request_cancel(stop_key_, now_s);
                     emit("STOP_CANCEL_FOR_RESIZE", now_s, stop_key_);
                     return;
                 }
@@ -369,7 +383,7 @@ class Runner {
             const auto so = order(stop_key_);
             if (so && so->order.quantity < std::abs(pos) - 1e-9) {
                 pending_ = Pending::Protect;
-                trader_.engine().cancel(stop_key_, now_s);
+                request_cancel(stop_key_, now_s);
                 emit("STOP_CANCEL_FOR_RESIZE", now_s, stop_key_);
                 return;
             }
@@ -380,7 +394,7 @@ class Runner {
             if (pending_ != Pending::Flatten) {
                 pending_ = Pending::Flatten;
                 if (stop_working()) {
-                    trader_.engine().cancel(stop_key_, now_s);
+                    request_cancel(stop_key_, now_s);
                     emit("STOP_CANCEL_FOR_FLATTEN", now_s, stop_key_);
                     return;
                 }
@@ -388,7 +402,7 @@ class Runner {
             }
             if (stop_working()) {
                 // Re-issue the cancel: the first one may not have reached the broker.
-                trader_.engine().cancel(stop_key_, now_s);
+                request_cancel(stop_key_, now_s);
                 return;
             }
             return resolve_pending(now_s, q), void();
@@ -404,7 +418,7 @@ class Runner {
             if (touched) {
                 pending_ = Pending::Target;
                 if (stop_working()) {
-                    trader_.engine().cancel(stop_key_, now_s);
+                    request_cancel(stop_key_, now_s);
                     emit("STOP_CANCEL_FOR_TARGET", now_s, stop_key_);
                     return;
                 }
@@ -423,11 +437,27 @@ class Runner {
         }
     }
 
+    // A cancel is a modification of a broker order. It is refused when the configuration is
+    // disarmed or the broker session is read-only; the runner halts instead of proceeding.
+    void request_cancel(const std::string &key, std::int64_t now_s) {
+        if (!trader_.armed()) {
+            emit("CANCEL_REFUSED", now_s, key);
+            halt("cancel refused: runner is disarmed");
+            return;
+        }
+        if (trader_.broker_read_only()) {
+            emit("CANCEL_REFUSED", now_s, key);
+            halt("cancel refused: broker is read-only");
+            return;
+        }
+        trader_.engine().cancel(key, now_s);
+    }
+
     void cancel_exits(std::int64_t now_s) {
         for (const std::string &k : {stop_key_, target_key_}) {
             const auto o = order(k);
             if (o && working(o->status)) {
-                trader_.engine().cancel(k, now_s);
+                request_cancel(k, now_s);
                 emit("EXIT_CANCEL_REQUESTED", now_s, k);
             }
         }
@@ -568,14 +598,17 @@ class Runner {
         return {};
     }
 
-    // Every order the broker shows working must be the journaled order, unchanged. A broker
-    // order with the same key but another type, side, quantity or stop price is not ours to
+    // Every order the broker shows working must be the journaled order, unchanged: same
+    // contract, type, side, quantity, prices and OCA group. Anything else is not ours to
     // manage and is treated as a reconciliation failure.
     std::string verify_open_orders(const BrokerSnapshot &snapshot) const {
         for (const auto &s : snapshot.open_orders) {
             const auto jo = trader_.engine().find(s.order.client_key);
             if (!jo)
                 return "open order " + s.order.client_key + " is not in the journal";
+            if (s.order.ticker != jo->order.ticker)
+                return "open order " + s.order.client_key +
+                       " is for a different contract than the journal";
             if (s.order.type != jo->order.type)
                 return "open order " + s.order.client_key + " has a different type than the journal";
             if (s.order.side != jo->order.side)
@@ -583,10 +616,27 @@ class Runner {
             if (std::abs(s.order.quantity - jo->order.quantity) > 1e-9)
                 return "open order " + s.order.client_key +
                        " has a different quantity than the journal";
-            if (jo->order.type == OrderType::Stop && jo->order.stop_price && s.order.stop_price &&
-                std::abs(*s.order.stop_price - *jo->order.stop_price) > 1e-9)
+            if (s.order.oca_group != jo->order.oca_group)
                 return "open order " + s.order.client_key +
-                       " has a different stop price than the journal";
+                       " has a different OCA group than the journal";
+            if (jo->order.type == OrderType::Stop) {
+                if (!jo->order.stop_price)
+                    return "journaled stop " + s.order.client_key + " has no stop price";
+                if (!s.order.stop_price)
+                    return "open order " + s.order.client_key + " has no stop price";
+                if (std::abs(*s.order.stop_price - *jo->order.stop_price) > 1e-9)
+                    return "open order " + s.order.client_key +
+                           " has a different stop price than the journal";
+            }
+            if (jo->order.type == OrderType::Limit) {
+                if (!jo->order.limit_price)
+                    return "journaled order " + s.order.client_key + " has no limit price";
+                if (!s.order.limit_price)
+                    return "open order " + s.order.client_key + " has no limit price";
+                if (std::abs(*s.order.limit_price - *jo->order.limit_price) > 1e-9)
+                    return "open order " + s.order.client_key +
+                           " has a different limit price than the journal";
+            }
         }
         return {};
     }
@@ -665,15 +715,21 @@ class Runner {
         }
         if (!stop_working_key.empty()) {
             const auto so = order(stop_working_key);
+            if (so->order.ticker != 1)
+                return "the working protective stop is for a different contract";
             if (so->order.type != OrderType::Stop)
                 return "the working protective order is not a stop order";
             if ((pos > 0) == (so->order.side == Side::Buy))
                 return "the protective stop is on the same side as the position";
+            // Remaining quantity after partial fills must cover the FULL position: a stop for
+            // less leaves the excess unprotected, a stop for more could reverse it.
             const double remaining = so->order.quantity - so->filled;
             if (remaining > std::abs(pos) + 1e-9)
                 return "the protective stop is larger than the position and could reverse it";
             if (remaining < std::abs(pos) - 1e-9)
-                note_ = "protective stop covers only part of the position; resized on the next tick";
+                return "the protective stop covers only " + std::to_string(remaining) + " of the " +
+                       std::to_string(std::abs(pos)) +
+                       " position; protection is incomplete and nothing was replaced";
             stop_key_ = stop_working_key;
         } else {
             for (const auto &o : orders) {
@@ -681,11 +737,20 @@ class Runner {
                     return "protective stop " + o.order.client_key + " is " + to_string(o.status) +
                            "; the position is not protected";
             }
-            // No stop was ever sent: the entry filled while this process was away. Placing a
-            // stop for the verified position protects it; this is not a resend of an old order.
+            // A position with no stop in the journal exists because its entry filled while this
+            // process was away. Protecting it is the one order recovery may send, and only when
+            // the configuration is armed and the broker session is allowed to submit.
+            if (!trader_.armed())
+                return "the position has no protective stop and the runner is disarmed; no order "
+                       "was sent";
+            if (trader_.broker_read_only())
+                return "the position has no protective stop and the broker session is read-only; "
+                       "no order was sent";
             place_stop(now_s, q, pos);
             if (stop_key_.empty())
-                return "could not establish a protective stop after recovery";
+                return "could not establish a protective stop after recovery" +
+                       (last_place_stop_error_.empty() ? std::string{}
+                                                       : ": " + last_place_stop_error_);
         }
         if (!target_working_key.empty()) {
             const auto to = order(target_working_key);
@@ -696,6 +761,13 @@ class Runner {
             if (to->order.quantity - to->filled > std::abs(pos) + 1e-9)
                 return "the target is larger than the position and could reverse it";
             target_key_ = target_working_key;
+        }
+        if (rules_.oca_pair && !stop_key_.empty() && !target_key_.empty()) {
+            const auto so = order(stop_key_);
+            const auto to = order(target_key_);
+            if (so->order.oca_group.empty() ||
+                so->order.oca_group != to->order.oca_group)
+                return "the stop and target are not in one OCA group";
         }
         if (note_.empty())
             note_ = "recovered with a working stop";
@@ -733,6 +805,7 @@ class Runner {
     }
 
     void place_stop(std::int64_t now_s, const std::optional<Quote> &q, double pos) {
+        last_place_stop_error_.clear();
         Signal stop;
         stop.arm = "mnq";
         stop.session = session_;
@@ -754,6 +827,7 @@ class Runner {
             note_ = "broker stop working";
             emit("STOP_SENT", now_s, stop_key_);
         } else {
+            last_place_stop_error_ = why.empty() ? "submission refused" : why;
             if (std::abs(trader_.position()) < kEps) {
                 phase_ = Phase::Flat;
                 return;
@@ -833,6 +907,7 @@ class Runner {
     bool disconnected_{false};
     bool reconnect_pending_{false};
     bool recovery_failed_{false};
+    std::string last_place_stop_error_;
     std::string halt_reason_, note_;
     std::string entry_key_, stop_key_, target_key_, exit_key_, exit_kind_;
     std::string oca_group_;

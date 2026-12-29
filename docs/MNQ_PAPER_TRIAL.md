@@ -231,3 +231,16 @@ carry 1,155), normal finalize_reason, and a valid ledger/balance; holidays are a
 schedule and produce no alarm; a missing session alarms for every arm. Exceptions return 2 with
 a logged WATCHDOG FAILED line so cron raises an error alert; clean days are only logged in
 ~/.hermes/logs/mnq-shadow-watchdog.log. A stopped cron runner cannot self-report.
+
+
+## 15. Recovery guards and Dec 29 timing note
+
+Recovery cannot submit/modify/cancel in a disarmed or read-only session; a missing stop is
+reported as unprotected instead of sent. Full remaining stop coverage, contract/side/price/OCA
+and operator-halt/kill-switch rules: docs/MNQ_PROTECTION_ANALYSIS.md "Recovery guards". The
+journal persists `oca_group` so OCA details survive a restart.
+
+Timing note: the 2026-12-29 progress report was taken at 15:34Z (latest poll 15:30Z, 980 bars per
+feed). Its mention of a "15:45Z failed poll" referred to the recurring daily Gateway restart
+already observed on Dec 28 and earlier, not to Dec 29 (whose 15:45Z poll had not run yet). Dec 29's
+own 15:45Z polls failed as expected and its 15:50Z polls caught up; no manual pulls were used.

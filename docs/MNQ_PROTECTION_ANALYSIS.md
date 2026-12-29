@@ -158,3 +158,45 @@ places the stop); repeated reconnect snapshots (no duplicates); incomplete execu
 (refused and alerted). `IbkrBroker::openOrder` now fills order type, limit/stop price and
 ocaGroup into the snapshot so the same checks work against the live adapter (not exercised
 with a real order: submissions remain disabled).
+
+
+## Recovery guards (2026-12-29): no orders when disarmed/read-only, full stop coverage, operator halts
+
+- **No submission when it cannot be made.** The one order recovery may send (a stop for a
+  verified position whose entry filled while disconnected and has no journaled stop) is now
+  attempted only when the config is armed and the broker session is not read-only. Otherwise
+  recovery fails WITHOUT calling the broker, stays halted, writes the kill-file alert and
+  reports: "recovery failed: the position has no protective stop and the runner is disarmed;
+  no order was sent" (or "the broker session is read-only; no order was sent"). Independently,
+  `PaperTrader::submit_qty` refuses every submission on a read-only broker, `ExecutionEngine::
+  submit` and `::cancel` refuse on a read-only broker, and the runner's `request_cancel()` refuses
+  to cancel anything when disarmed or read-only (halts with "cancel refused: ..."). Recovery
+  itself never cancels or modifies an order.
+- **Full remaining coverage is required.** A working protective stop must have
+  `quantity - filled == |position|` after partial fills: a stop for less (e.g. position 2 after
+  a second entry fill but a stop for 1) fails with "the protective stop covers only X of Y
+  position; protection is incomplete and nothing was replaced"; a stop for more fails because it
+  could reverse the position. Recovery also verifies the snapshot stop's contract (ticker), side,
+  and exact stop price against the journal, and for OCA mode that stop and target share one
+  non-empty OCA group. Any failure stays halted, writes the kill-file alert and sends nothing.
+- **Kill switch and operator halts are never cleared by clean recovery.** A kill-switch file
+  present at recovery makes it fail before reconciling ("kill switch is engaged; recovery does
+  not clear it") and the file is left in place. `ExecutionEngine::kill()` now journals a
+  distinct `exec_operator_halt` record and sets an `operator_halt()` flag; `reconcile()` clears
+  a halt only when neither `reconciliation_required()` nor `operator_halt()` is set. Only
+  `resume()` (which journals an operator resume record) clears the flag; replay restores the
+  flag after an operator kill and clears it only on an operator resume record while still
+  requiring a fresh reconcile. Recovery checks `engine.halted()` after reconcile and fails with
+  the engine's reason (e.g. "engine is halted: operator halt").
+- The journal's `exec_intent` record now carries `oca_group` as a 12th field (older 9/10/11-field
+  records still parse), so an OCA pair's group survives a process restart and the snapshot can
+  be compared with the journal after one.
+
+Tests added (paper_runner_tests, **255 checks**): disarmed recovery with an entry filled during
+disconnect and no stop (no submit/cancel, alert, reason names disarmed); read-only broker with
+the same scenario (no submit attempted, alert, reason names read-only); partial stop coverage
+refused after a second fill during disconnect; working-stop side, contract and stop-price
+mismatches each refused; OCA matching pair adopted and mismatched OCA group refused; engaged
+kill switch blocks recovery; operator `engine().kill()` blocks recovery and stays set; read-only
+recovery with a verified stop adopts it but a deadline flatten cannot cancel (halts naming
+read-only).

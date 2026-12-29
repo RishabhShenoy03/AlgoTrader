@@ -486,6 +486,9 @@ void IbkrBroker::disconnect() {
 bool IbkrBroker::ready() const {
     return impl_->client.isConnected() && impl_->synchronized && impl_->fatal.empty();
 }
+bool IbkrBroker::read_only() const {
+    return impl_->config.read_only;
+}
 void IbkrBroker::request_snapshot() {
     auto &p = *impl_;
     if (!p.client.isConnected() || !p.verified_account)
@@ -750,6 +753,9 @@ void IbkrBroker::connect() {
 void IbkrBroker::disconnect() {}
 bool IbkrBroker::ready() const {
     return false;
+}
+bool IbkrBroker::read_only() const {
+    return impl_->config.read_only;
 }
 void IbkrBroker::request_snapshot() {
     unavailable();

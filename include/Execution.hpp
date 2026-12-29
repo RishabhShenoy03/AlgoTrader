@@ -207,6 +207,8 @@ class ExecutionEngine {
 
     const std::string &account() const noexcept { return account_; }
     bool halted() const noexcept { return halted_; }
+    // True after an explicit operator kill(): a clean reconcile must not clear that halt.
+    bool operator_halt() const noexcept { return operator_halt_; }
     // A broker-reported execution that the order did not allow (overfill) or that reversed the
     // position is booked in full: the ledger matches the broker. It is flagged, and automatic
     // orders stay blocked until an operator acknowledges the reconciliation in person.
@@ -291,6 +293,7 @@ class ExecutionEngine {
     bool accounting_incomplete_{};
     bool opened_{};
     bool halted_{true};
+    bool operator_halt_{false};
     bool reconciliation_required_{false};
     std::string reconciliation_reason_;
     std::string halt_reason_{"not reconciled"};

@@ -54,6 +54,9 @@ class Broker {
     virtual void disconnect() = 0;
     // False until account, open orders and executions have reconciled.
     virtual bool ready() const = 0;
+    // True for a session that must never submit, modify or cancel anything (e.g. the read-only
+    // IBKR adapter). Recovery checks this before it attempts to place a protective order.
+    virtual bool read_only() const { return false; }
     // Send an order; success here does not mean a fill.
     virtual void submit(const Order &order) = 0;
     // Request cancellation; await broker acknowledgement.

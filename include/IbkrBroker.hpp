@@ -58,6 +58,7 @@ class IbkrBroker : public Broker {
     void connect() override;
     void disconnect() override;
     bool ready() const override;
+    bool read_only() const override;
     void submit(const Order &) override;
     void cancel(OrderId) override;
     void request_snapshot() override;

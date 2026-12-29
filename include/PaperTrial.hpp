@@ -363,6 +363,7 @@ class PaperTrader {
     bool armed() const { return cfg_.armed; }
     std::int64_t submit_calls() const { return submit_calls_; }
     bool broker_ready() const { return broker_.ready(); }
+    bool broker_read_only() const { return broker_.read_only(); }
     double position() const { return engine_.position(1); }
     bool kill_switch_on() const { return kill_switch_active(cfg_.kill_file); }
 
@@ -424,6 +425,7 @@ class PaperTrader {
         const Verdict env = check_environment(cfg_, ev);
         const Verdict lim = limits_configured(cfg_);
         if (!cfg_.armed) { why = "disarmed"; return refuse(sig, mark, now_s, why); }
+        if (broker_.read_only()) { why = "broker is read-only"; return refuse(sig, mark, now_s, why); }
         if (!env.allowed) { why = env.reason; return refuse(sig, mark, now_s, why); }
         if (!lim.allowed) { why = lim.reason; return refuse(sig, mark, now_s, why); }
         if (!reduce_only && kill_switch_active(cfg_.kill_file)) { why = "kill switch engaged"; return refuse(sig, mark, now_s, why); }
