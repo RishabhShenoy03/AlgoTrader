@@ -1,0 +1,12 @@
+session,arm,side,retro_entry_utc,retro_exit_utc,retro_net,execution,reason
+2026-12-11,monday,no_trade,,,unknown,not a Monday
+2026-12-14,monday,long,2026-12-14T15:30:00Z,2026-12-14T15:38:00Z,-102.24,unknown,reference computed from the level assumption
+2026-12-15,monday,no_trade,,,unknown,not a Monday
+2026-12-16,monday,no_trade,,,unknown,not a Monday
+2026-12-17,monday,no_trade,,,unknown,not a Monday
+2026-12-18,monday,no_trade,,,unknown,not a Monday
+2026-12-21,monday,long,2026-12-21T15:30:00Z,2026-12-21T15:50:00Z,197.76,unknown,reference computed from the level assumption
+2026-12-22,monday,no_trade,,,unknown,not a Monday
+2026-12-23,monday,no_trade,,,unknown,not a Monday
+2026-12-24,monday,no_trade,,,unknown,not a Monday
+2026-12-28,monday,long,2026-12-28T15:30:00Z,2026-12-28T15:41:00Z,-102.24,unknown,reference computed from the level assumption

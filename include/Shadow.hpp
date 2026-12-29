@@ -238,4 +238,14 @@ inline bool needs_repair(bool recorded_complete, bool now_complete) {
     return !recorded_complete && now_complete;
 }
 
+// The ledger schema, one header and one row per session:
+//   session,arm,side,retro_entry_utc,retro_exit_utc,retro_net,execution,reason
+// A no_trade row keeps all eight fields: the three price/P&L fields empty (not zero),
+// execution unknown, a reason. Written only here so the shape cannot drift again - a missing
+// comma once produced 7-field rows that shifted every column a by-name reader reads.
+inline std::string no_trade_ledger_row(const std::string &session, const std::string &arm,
+                                       const std::string &reason) {
+    return session + "," + arm + ",no_trade,,,,unknown," + reason;
+}
+
 } // namespace algo::shadow

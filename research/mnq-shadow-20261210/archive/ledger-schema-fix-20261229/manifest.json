@@ -1,0 +1,72 @@
+[
+  {
+    "arm": "orb",
+    "src": "research/mnq-shadow-20261210/run/orb/ledger.csv",
+    "bytes": 1368,
+    "sha256": "bebfa54eaa1daf54dd7e6be6b98eed2bb6974e1f77d4162951364ce750013865",
+    "lines": 12,
+    "non8": [
+      [
+        8,
+        7
+      ]
+    ]
+  },
+  {
+    "arm": "combined",
+    "src": "research/mnq-shadow-20261210/run/combined/ledger.csv",
+    "bytes": 1480,
+    "sha256": "b8ca5fba7bd757efba1bf7e0a08e4cce7adfda7b3cbd4c3cdcc6e3b9bf09f86f",
+    "lines": 12,
+    "non8": []
+  },
+  {
+    "arm": "monday",
+    "src": "research/mnq-shadow-20261210/run/monday/ledger.csv",
+    "bytes": 852,
+    "sha256": "7ca87e2076077c5f150e5048f91a18706ae922ee37ae0eb7f65ea4d1e5524085",
+    "lines": 12,
+    "non8": [
+      [
+        2,
+        7
+      ],
+      [
+        4,
+        7
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        7,
+        7
+      ],
+      [
+        9,
+        7
+      ],
+      [
+        10,
+        7
+      ],
+      [
+        11,
+        7
+      ]
+    ]
+  },
+  {
+    "arm": "control",
+    "src": "research/mnq-shadow-20261210/run/control/ledger.csv",
+    "bytes": 1469,
+    "sha256": "440edf373ccdce45b7a9414ce27ddcdc06ca5ac2547025f059ca8bd0404da9ce",
+    "lines": 12,
+    "non8": []
+  }
+]

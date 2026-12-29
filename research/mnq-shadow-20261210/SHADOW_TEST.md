@@ -290,3 +290,54 @@ a decision-time audit: its prospective times are 18:55:12Z, after the five subst
 (observed 2026-12-14T23:15:12Z) had been held for ~19.6 h, and no bar arriving later than the
 decision is used. It is not a fill: execution stays `unknown`, and the +231.26 per arm is the
 backtest's level assumption, not something the shadow could have executed.
+
+### 9d. 2026-12-29: ledger schema fixed and legacy no-trade rows migrated
+
+`ledger.csv` has one header and one row per session, **eight columns**:
+
+    session,arm,side,retro_entry_utc,retro_exit_utc,retro_net,execution,reason
+
+A trade row carries `long|short`, both UTC instants and a numeric `retro_net`. A `no_trade` row
+carries the same eight fields with the entry/exit/net fields **empty** (empty means "not
+applicable", never zero), `execution` = `unknown` and a reason. Sessions are unique and increasing.
+
+The writer emitted `no_trade` rows with one comma too few (`...,no_trade,,,unknown,...`, 7 fields),
+which shifted every column a CSV reader reads by name. Nine rows were affected: orb 2026-12-21
+(1 row) and monday 8 non-Monday rows. Fixes:
+
+- `shadow::no_trade_ledger_row()` in `include/Shadow.hpp` is now the only writer of a no-trade
+  row; `prop_shadow` calls it. `shadow_tests` checks the eight columns (54 checks).
+- The nine rows were migrated in place by inserting the missing empty `retro_net` field; no other
+  byte changed, no row was added or removed, outcomes are untouched. Originals are preserved in
+  `archive/ledger-schema-fix-20261229/` with `manifest.json` (sha256, line counts, bad line numbers).
+- `scripts/shadow_ledger.py validate|migrate|selftest` is the schema check (also registered as the
+  ctest `shadow_ledger_schema`). `validate` checks header, column count, side/fields, timestamps,
+  numeric net, one row per session, and reconciles `50000 + Σ retro_net == state.balance` and row
+  count against `sessions_already_done`.
+- Verified after a scheduled tick rewrite: all four ledgers valid, balances unchanged
+  (orb 51,448.60; combined 50,744.86; monday 49,993.28; control 49,775.36).
+
+### 9e. 2026-12-29: the 15:45Z gateway restart
+
+Every day the Gateway is restarted at **23:45 local (Asia/Singapore, fixed UTC+8) = 15:45Z**:
+IBC `AutoRestartTime=23:45`; the settings directory is written at 23:45:01, the new Java process
+starts at 23:46:02–04 and authentication finishes by 23:46:09 (`~/Jts/launcher*.log`; every
+launcher log since 2026-12-22 begins with `IB GATEWAY RESTART` at 23:46:03). The collector shows
+the same signature every weekday: the 15:40 poll succeeds, the 15:45 poll fails with "cannot
+connect to paper TWS/Gateway", the 15:50 poll succeeds. Downtime is about one to two minutes;
+the 5-minute poll bounds it at ≤ 5 min. No data is lost because the delayed feed lags ~10 min:
+the 15:50 poll took 10 new bars (5 + the 5 the failed poll would have taken).
+
+The **UTC time does not shift with DST** because the host clock is UTC+8 year-round and the
+restart follows the host clock. Relative to the CME session it does move: 15:45Z is 09:45 CT in
+winter (CST) and 10:45 CT in summer (CDT). In the trial's 09:30–15:00 CT entry window that is
+15 minutes after the open in winter, 75 minutes after it in summer.
+
+Effect on a paper runner: the TCP connection drops; broker-held stops/OCA legs stay working at
+IBKR, but the runner cannot see fills, resize stops, place a target, or flatten while it is down.
+`Runner::tick()` treats an unreachable broker as a halt and writes the kill file, so unless the
+runner is restarted and recovered (`recover()` adopts the position and resting stop), a position
+open across 15:45Z would keep only its broker stop — not its runner-managed target or the 15:09 CT
+flatten — until the operator intervenes. A future runner needs either a resumable reconnect path
+or a pre-15:45Z guard (e.g. no new entries near the reset plus a recovery task), decided before
+arming.

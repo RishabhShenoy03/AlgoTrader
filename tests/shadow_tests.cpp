@@ -248,6 +248,15 @@ void test_roll_decided_during_a_session() {
     check(roll_effective_ts(s, o2 + 60) == 0, "no session open remains after the last one");
 }
 
+void test_no_trade_ledger_row_keeps_the_schema() {
+    // One schema for trade and no-trade rows: eight columns, the price and P&L fields empty.
+    // A missing comma here produced 7-field rows that every by-name reader mis-aligned.
+    const std::string row = no_trade_ledger_row("2026-12-21", "orb", "no breakout before the deadline");
+    check(row == "2026-12-21,orb,no_trade,,,,unknown,no breakout before the deadline",
+          "the no-trade row has all eight fields");
+    check(std::count(row.begin(), row.end(), ',') == 7, "seven commas = eight columns");
+}
+
 } // namespace
 
 int main() {
@@ -267,6 +276,7 @@ int main() {
     test_repeated_processing_has_no_second_write();
     test_roll_decided_during_a_session();
     test_coverage_is_the_minute_grid_not_a_count();
+    test_no_trade_ledger_row_keeps_the_schema();
     if (failures) {
         std::cerr << failures << " shadow check(s) failed (" << checks << " run)\n";
         return 1;

@@ -422,7 +422,7 @@ int main(int argc, char **argv) {
                       << ",\n  \"data_complete\": " << (expected == received ? "true" : "false") << ",\n"
                       << meta << "\n}\n";
                     ledger_rows[r.trade_date] =
-                        r.trade_date + "," + arm + ",no_trade,,,unknown,not a Monday";
+                        shadow::no_trade_ledger_row(r.trade_date, arm, "not a Monday");
                     ++skipped;
                 }
                 continue;
@@ -492,9 +492,9 @@ int main(int argc, char **argv) {
                       << "  \"note\": \"the backtest would have traded; the delayed feed could not form the signal\",\n"
                       << meta << "\n}\n";
                 }
-                ledger_rows[r.trade_date] =
-                    r.trade_date + "," + arm + ",no_trade,,,unknown," +
-                    (short_session ? "bars missing after the grace period" : rp.why);
+                ledger_rows[r.trade_date] = shadow::no_trade_ledger_row(
+                    r.trade_date, arm,
+                    short_session ? "bars missing after the grace period" : rp.why);
                 sim.finish(dl);
                 continue;
             }
