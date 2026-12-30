@@ -461,6 +461,40 @@ void test_signal_requires_the_bar_to_have_arrived() {
         check(true, "the synthetic series may not break out under these parameters");
 }
 
+void test_breakout_requires_complete_causal_prefix() {
+    arms::SessionInfo s{"2026-12-28", 1000, 5000, "test", 1};
+    arms::ArmParams p;
+    p.breakout = true;
+    p.range_start = 0;
+    p.range_minutes = 2;
+    p.deadline_offset = 30;
+    std::vector<shadow::ObservedBar> bars{
+        {1000, 1300, 100, 102, 98, 100, "MNQ"},
+        {1060, 1400, 100, 102, 98, 100, "MNQ"},
+        {1120, 1250, 101, 104, 100, 103, "MNQ"}};
+    check(!signal_from_received(bars, s, p, "orb", 1300),
+          "an incomplete opening range cannot produce a signal");
+    auto signal = signal_from_received(bars, s, p, "orb", 1400);
+    check(signal.has_value(), "a full range and trigger produce a signal");
+    check(signal && signal->decision_utc == 1400,
+          "decision time is the last required bar receipt, not an earlier trigger receipt");
+    check(signal && signal->price_then == 103, "trigger close is recorded accurately");
+    auto mixed = bars;
+    mixed[1].contract = "OTHER";
+    check(!signal_from_received(mixed, s, p, "orb", 1400), "mixed contracts fail closed");
+    auto duplicate = bars;
+    duplicate.push_back(bars[0]);
+    check(!signal_from_received(duplicate, s, p, "orb", 1400), "duplicates fail closed");
+    auto incomplete = bars;
+    incomplete[1].observed_utc = 1100;
+    check(!signal_from_received(incomplete, s, p, "orb", 1400), "forming bars fail closed");
+    auto gap = bars;
+    gap[2].market_ts += 60;
+    gap[2].observed_utc = 1500;
+    check(!signal_from_received(gap, s, p, "orb", 1500),
+          "a missing minute before a breakout cannot be treated as no breakout");
+}
+
 } // namespace
 
 int main() {
@@ -480,6 +514,7 @@ int main() {
     test_reconcile_refuses_unexpected_position();
     test_daily_loss_counts_open_position_but_never_blocks_an_exit();
     test_signal_requires_the_bar_to_have_arrived();
+    test_breakout_requires_complete_causal_prefix();
     if (failures == 0)
         std::cout << "Paper trial: disarmed defaults, environment, limits, kill switch, duplicate "
                      "prevention and broker lifecycle passed (" << checks << " checks)\n";
@@ -487,3 +522,4 @@ int main() {
         std::cout << failures << " of " << checks << " checks failed\n";
     return failures == 0 ? 0 : 1;
 }
+

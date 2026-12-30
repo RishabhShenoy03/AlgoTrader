@@ -196,14 +196,46 @@ inline std::optional<Signal> signal_from_received(const std::vector<shadow::Obse
     const auto it = received_at.find(leg.entry_ts);
     if (it == received_at.end())
         return std::nullopt;
+    // A breakout cannot be known until the entire range and every subsequent minute
+    // through the chosen trigger are present. Otherwise a late bar can alter the
+    // range or reveal an earlier breakout. Refuse ambiguous duplicates/contracts.
+    std::int64_t knowable = it->second;
+    if (p.breakout) {
+        if (p.range_minutes <= 0 || p.range_start < 0)
+            return std::nullopt;
+        const auto first = s.open_ts + static_cast<std::int64_t>(p.range_start) * 60;
+        if (leg.entry_ts < first || leg.entry_ts >= s.close_ts ||
+            (leg.entry_ts - first) % 60 != 0)
+            return std::nullopt;
+        std::map<std::int64_t, const shadow::ObservedBar *> by_minute;
+        std::string contract;
+        for (const auto &b : obs) {
+            if (b.observed_utc > as_of || b.market_ts < first || b.market_ts > leg.entry_ts)
+                continue;
+            if ((b.market_ts - first) % 60 != 0 || b.contract.empty() ||
+                b.observed_utc < b.market_ts + 60 ||
+                !by_minute.emplace(b.market_ts, &b).second)
+                return std::nullopt;
+            if (contract.empty()) contract = b.contract;
+            if (contract != b.contract) return std::nullopt;
+        }
+        for (auto ts = first; ts <= leg.entry_ts; ts += 60) {
+            const auto b = by_minute.find(ts);
+            if (b == by_minute.end()) return std::nullopt;
+            knowable = std::max(knowable, b->second->observed_utc);
+        }
+    }
     Signal sig;
     sig.arm = arm;
     sig.session = s.trade_date;
     sig.side = leg.is_long ? Side::Buy : Side::Sell;
-    sig.decision_utc = it->second;
+    sig.decision_utc = knowable;
     sig.trigger_market_ts = leg.entry_ts;
     sig.level = leg.entry_ref;
-    sig.price_then = leg.entry_ref; // caller replaces with the received bar's close when known
+    const auto trigger = std::find_if(obs.begin(), obs.end(), [&](const auto &b) {
+        return b.market_ts == leg.entry_ts && b.observed_utc <= as_of;
+    });
+    sig.price_then = trigger == obs.end() ? leg.entry_ref : trigger->close;
     sig.note = "arm " + arm + " entry at the " + std::to_string(leg.entry_ref) + " level";
     return sig;
 }
@@ -494,3 +526,4 @@ class PaperTrader {
 };
 
 } // namespace algo::paper
+

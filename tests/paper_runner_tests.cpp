@@ -229,6 +229,9 @@ void test_entry_gates() {
     Quote one_sided = live(28380.75, 28381.0);
     one_sided.ask = 0;
     check(!f.runner->on_signal(long_signal(), one_sided, kNow), "a one-sided quote is refused");
+    check(!f.runner->on_signal(long_signal(), live(28380.75, 28381.0, kNow + 1), kNow), "future quote is refused");
+    check(!f.runner->on_signal(long_signal(kNow + 1), live(28380.75, 28381.0), kNow), "future signal is refused");
+    check(!f.runner->on_signal(long_signal(), live(28380.8, 28381.0), kNow), "off-grid quote is refused");
     check(f.broker.submits == 0, "no order on any refused entry");
     check(f.runner->phase() == Runner::Phase::Flat, "still flat");
 }
@@ -1329,3 +1332,4 @@ int main() {
         std::cout << failures << " of " << checks << " checks failed\n";
     return failures == 0 ? 0 : 1;
 }
+

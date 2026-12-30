@@ -33,6 +33,7 @@
 //     pretending the position is protected; re-arming is an operator action;
 //   - the target and the flatten depend on this process being alive; only the stop does not.
 #include "PaperTrial.hpp"
+#include <cmath>
 #include <optional>
 
 namespace algo::paper {
@@ -165,6 +166,24 @@ class Runner {
         }
         if (q.source != PriceSource::Live) {
             skip(sig, now_s, "no timely live quote");
+            return false;
+        }
+        if (sig.decision_utc <= 0 || sig.decision_utc > now_s || q.received_utc <= 0 ||
+            q.received_utc > now_s) {
+            skip(sig, now_s, "signal or quote timestamp is invalid or in the future");
+            return false;
+        }
+        if (!std::isfinite(q.bid) || !std::isfinite(q.ask) || !std::isfinite(sig.level) ||
+            sig.level <= 0 || !std::isfinite(cfg_.tick_size) || cfg_.tick_size <= 0) {
+            skip(sig, now_s, "invalid price or tick size");
+            return false;
+        }
+        const auto on_tick = [&](double p) {
+            const double ticks = p / cfg_.tick_size;
+            return std::isfinite(ticks) && std::abs(ticks - std::round(ticks)) < 1e-7;
+        };
+        if (!on_tick(q.bid) || !on_tick(q.ask)) {
+            skip(sig, now_s, "quote is off the contract tick grid");
             return false;
         }
         if (now_s - q.received_utc > cfg_.stale_cutoff_s) {
@@ -920,3 +939,4 @@ class Runner {
 };
 
 } // namespace algo::paper
+
